@@ -55,15 +55,17 @@ nav button[aria-pressed=true]{color:#f7f8f9}
 .meter{grid-row:1;align-self:center}
 #face{width:min(100%,475px);aspect-ratio:420/260;position:relative;isolation:isolate}
 #dial{width:100%;height:100%;overflow:visible}
-#pointer{transform-origin:210px 228px;transition:transform .125s ease-out}
+#pointer{transform-origin:210px 228px}
+#pointer.easing{transition:transform .09s ease-out}
 #pointer path,#pointer circle{transition:fill .18s}
 .display{position:absolute;inset:34% 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 #readingTitle{color:var(--muted);font-size:.96rem;font-weight:500;min-height:1.55em;line-height:1.55}
 #readout{line-height:1;font-size:clamp(5.5rem,8vw,7rem);font-weight:530;display:flex;align-items:baseline;letter-spacing:-.055em;min-width:1em;justify-content:center;margin:2% 0 1%}
 #letter{transition:color .2s}
 #octave{font-size:.42em;font-weight:500;letter-spacing:-.04em;margin-left:.055em;color:var(--muted)}
-#readout.pop{animation:rise .26s var(--ease)}
+#readout{animation-duration:.26s;animation-timing-function:var(--ease)}
 @keyframes rise{from{opacity:.6;transform:translateY(4px) scale(.98)}}
+@keyframes rise-alt{from{opacity:.6;transform:translateY(4px) scale(.98)}}
 #frequency{font-size:1.26rem;line-height:1.35;font-weight:450;color:#d7dade;letter-spacing:.2px}
 #feedback{font-size:1.06rem;color:var(--muted);margin:20px 0 0;text-align:center;min-height:1.6em;font-variant-numeric:tabular-nums}
 .live #feedback,.live #readingTitle{color:var(--accent)}
@@ -637,15 +639,23 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   const hz=(m,a=440)=>a*2**((m-69)/12);
   const midi=(f,a=440)=>69+12*Math.log2(f/a);
   const cents=(f,target)=>1200*Math.log2(f/target);
+  const closest=(keys,value)=>keys.reduce((x,y)=>Math.abs(y-value)<Math.abs(x-value)?y:x);
+  const distanceLead=(value,next,previous)=>Math.abs(previous-value)-Math.abs(next-value);
+  // A 20-cent lead puts the measurement 10 cents beyond the midpoint.
+  const targetLead=.20-1e-9;
+  function challenger(keys,value,previous){
+    const next=closest(keys,value);
+    return distanceLead(value,next,previous)>=targetLead?next:null;
+  }
   // Filter in log frequency. Never quantize a measurement to a string or reference.
   class PitchTrack {
     constructor(){this.reset()}
     reset(){
       this.samples=[];this.value=null;this.last=-Infinity;this.candidate=null;
-      this.target=null;this.lastDisplayed=null;this.outlier=null;this.evidence=[];
+      this.target=null;this.targetCandidate=null;this.lastDisplayed=null;this.outlier=null;this.evidence=[];
     }
     hold(){
-      this.evidence=[];
+      this.evidence=[];this.targetCandidate=null;
       return this.lastDisplayed?{...this.lastDisplayed,stable:false,directionCents:0,held:true}:null;
     }
     update(result,time,keys,a=440,lock=null){
@@ -655,12 +665,15 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
         this.candidate=null;this.outlier=null;
         return this.hold();
       }
+      const previousTarget=this.target;
+      let firstJump=null;
       // Require nearby observations on consecutive frames before accepting a large jump.
       if(this.value!==null && Math.abs(this.value-v)>.68){
         this.outlier=null;
         if(this.candidate===null || Math.abs(this.candidate-v)>.35){
           this.candidate=v;return this.hold();
         }
+        firstJump=this.candidate;
         this.reset();
       }
       this.candidate=null;
@@ -682,22 +695,41 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       if(this.samples.length>3) this.samples.shift();
       let next=v;
       if(this.samples.length===3) next=this.samples.slice().sort((x,y)=>x-y)[1];
+      const acquired=this.value===null;
       const delta=next-(this.value??next);
       this.value=(this.value??next)+delta*(Math.abs(delta)>.025 ? .86 : .52);
-      let nearest=lock??(keys.length?keys.reduce((x,y)=>Math.abs(y-this.value)<Math.abs(x-this.value)?y:x):Math.round(this.value));
-      if(lock===null && this.target!==null && nearest!==this.target &&
-        Math.abs(this.target-this.value)<Math.abs(nearest-this.value)+.05)nearest=this.target;
+      let nearest=lock??(keys.length?closest(keys,this.value):Math.round(this.value));
+      if(lock===null && keys.length && previousTarget!==null){
+        nearest=previousTarget;
+        const nextTarget=challenger(keys,v,previousTarget);
+        // The first observation of a confirmed pitch jump was held by the filter.
+        const firstTarget=firstJump===null?this.targetCandidate:challenger(keys,firstJump,previousTarget);
+        // Two observations can favor the same challenger while straddling another midpoint.
+        if(firstTarget!==null && distanceLead(v,firstTarget,previousTarget)>=targetLead){
+          nearest=firstTarget;
+          this.targetCandidate=null;
+        }else this.targetCandidate=nextTarget;
+      }else{
+        this.targetCandidate=null;
+        if(lock===null && this.target!==null && nearest!==this.target &&
+          Math.abs(this.target-this.value)<Math.abs(nearest-this.value)+.05)nearest=this.target;
+      }
       if(nearest!==this.target)this.evidence=[];
       this.target=nearest;
       const ref=hz(nearest,a), freq=hz(this.value,a);
+      const reading={hz:freq,target:nearest,cents:cents(freq,ref),confidence:result.confidence};
+      if(acquired)reading.acquired=true;
+      if(this.targetCandidate!==null){
+        this.evidence=[];
+        return this.lastDisplayed={...reading,stable:false,directionCents:0,switching:true};
+      }
       const rawCents=cents(result.hz,ref), previous=this.evidence.at(-1);
       const directionCents=previous*rawCents>0
         ? Math.sign(rawCents)*Math.min(Math.abs(previous),Math.abs(rawCents)) : 0;
       this.evidence.push(rawCents);
       if(this.evidence.length>3)this.evidence.shift();
       const spread=Math.max(...this.evidence)-Math.min(...this.evidence);
-      return this.lastDisplayed={hz:freq,target:nearest,cents:cents(freq,ref),
-        confidence:result.confidence,stable:this.evidence.length===3&&spread<=1.5,directionCents};
+      return this.lastDisplayed={...reading,stable:this.evidence.length===3&&spread<=1.5,directionCents};
     }
   }
   globalThis.Tuning={presets,note,octave,name,hz,midi,cents,clamp,PitchTrack};
@@ -1004,29 +1036,35 @@ function onFrame(result){
 }
 function show(reading){
   const n=reading?.target??target(), val=reading?.cents||0;
-  const inTune=reading && !reading.held && reading.stable && Math.abs(val)<=tolerance;
-  const wrongString=reading && !reading.held && Math.abs(val)>110;
-  const direction=reading && !reading.held && Math.abs(val)>tolerance &&
+  const measuring=reading && !reading.held && !reading.switching;
+  const inTune=measuring && reading.stable && Math.abs(val)<=tolerance;
+  const wrongString=measuring && Math.abs(val)>110;
+  const direction=measuring && Math.abs(val)>tolerance &&
     Math.abs(reading.directionCents)>tolerance && Math.sign(reading.directionCents)===Math.sign(val);
   document.body.classList.toggle('live',!!reading);
   document.body.classList.toggle('good',!!inTune);
   document.body.style.setProperty('--accent',!reading||inTune?'var(--mint)':wrongString||direction?'var(--hot)':'var(--muted)');
-  $('#pointer').style.transform='rotate('+clamp(val*1.6,-80,80)+'deg)';
+  const pointer=$('#pointer'), previous=show.lastReading;
+  pointer.classList.toggle('easing',!!reading && !reading.held && !reading.acquired &&
+    previous?.target===n && !previous.held);
+  pointer.style.transform='rotate('+clamp(val*1.6,-80,80)+'deg)';
+  show.lastReading=reading;
   $('#needle').setAttribute('opacity',reading?'1':'0');
   const waiting=active&&!reading&&auto;
   const label=waiting?'–':note(n);
   $('#letter').textContent=label;
   $('#octave').textContent=waiting?'':octave(n);
   if(lastNote!==label+String(n)){
-    $('#readout').classList.remove('pop'); void $('#readout').offsetWidth;
-    $('#readout').classList.add('pop'); lastNote=label+String(n);
+    const readout=$('#readout');
+    readout.style.animationName=readout.style.animationName==='rise'?'rise-alt':'rise';
+    lastNote=label+String(n);
   }
   $('#readingTitle').textContent=reading?signed(val)+' เซนต์':waiting?'กำลังฟัง':!keys.length?'เสียงอ้างอิง':'เสียงเป้าหมาย';
   const f=reading?.hz??hz(n,a);
   $('#frequency').textContent=waiting?'— Hz':f.toFixed(f<65?3:2)+' Hz';
   let status;
   if(reading){
-    if(reading.held)status='กำลังวัดซ้ำ';
+    if(reading.held || reading.switching)status='กำลังวัดซ้ำ';
     else if(wrongString) status='ตรวจสายอีกครั้ง · ได้ยิน '+name(Math.round(Tuning.midi(f,a)));
     else if(inTune) status='ตรงเสียง';
     else if(direction)status=val<0?'เสียงต่ำ · ขันสายขึ้น':'เสียงสูง · คลายสายลง';
