@@ -53,8 +53,27 @@ nav button[aria-pressed=true]{color:#f7f8f9}
 .meter,.strings,.chromatic,.action{min-width:0;display:flex;flex-direction:column;align-items:center}
 .meter,.action{grid-column:1;padding-right:10%}
 .meter{grid-row:1;align-self:center}
+#views{width:min(100%,324px);display:flex;gap:3px;padding:3px;margin-bottom:8px;border:1px solid #ffffff0d;border-radius:13px;background:#181a1d}
+#views button{flex:1 1 0;min-width:0;height:36px;gap:6px;border-radius:9px;color:#aeb3bb;font-size:.86rem;font-weight:570;white-space:nowrap}
+#views .icon{width:16px;height:16px}
+#views button[aria-pressed=true]{color:var(--mint);background:#21302c;box-shadow:inset 0 0 0 1px #68ebbd26}
 #face{width:min(100%,475px);aspect-ratio:420/260;position:relative;isolation:isolate}
 #dial{width:100%;height:100%;overflow:visible}
+#face:not([data-view=dial]) #dial,#face:not([data-view=strobe]) #strobe,#face:not([data-view=history]) #history{display:none}
+.alternate{position:absolute;inset:5% 4% 49%;width:92%}
+#strobe{display:flex;flex-direction:column;gap:5px}
+.strobeWindow{position:relative;overflow:hidden;flex:1;border:1px solid #465450;border-radius:13px;background:#111917;box-shadow:0 5px 14px #0004,inset 0 0 4px #0008}
+#strobeTrack{position:absolute;inset:0 -36px;background:repeating-linear-gradient(90deg,#182320 0px,#233933 4px,#34594d 8px,#548574 11px,#42705f 13px,#223a31 17px,#192623 21px,#29473e 25px,#65a890 28px,#34594d 30px,#1c2d27 34px,#182320 36px)}
+.strobeWindow::before,.strobeWindow::after{position:absolute;content:'';pointer-events:none}
+.strobeWindow::before{z-index:1;inset:0;background:linear-gradient(90deg,#111917 0%,transparent 24%,transparent 76%,#111917 100%),linear-gradient(180deg,#10111370,transparent 45%,#10111370)}
+.strobeWindow::after{z-index:2;left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);background:var(--mint);box-shadow:0 0 12px #68ebbdba}
+.strobeScale{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;color:var(--muted);font-size:.77rem;line-height:1.35}
+.strobeScale span:nth-child(2){text-align:center;color:var(--mint)}
+.strobeScale span:last-child{text-align:right}
+#history{height:46%;overflow:visible}
+#history text{fill:#b0b4bb;font-size:12px;font-variant-numeric:tabular-nums}
+#historyPath{fill:none;stroke:var(--mint);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#historyPoint{fill:var(--mint);stroke:#162320;stroke-width:1.2}
 #pointer{transform-origin:210px 228px}
 #pointer.easing{transition:transform .09s ease-out}
 #pointer path,#pointer circle{transition:fill .18s}
@@ -67,6 +86,10 @@ nav button[aria-pressed=true]{color:#f7f8f9}
 @keyframes rise{from{opacity:.6;transform:translateY(4px) scale(.98)}}
 @keyframes rise-alt{from{opacity:.6;transform:translateY(4px) scale(.98)}}
 #frequency{font-size:1.26rem;line-height:1.35;font-weight:450;color:#d7dade;letter-spacing:.2px}
+#face:not([data-view=dial]) .display{top:54%}
+#face:not([data-view=dial]) #readout{font-size:clamp(2rem,5.7svh,3.4rem);margin:1% 0 .5%}
+#face:not([data-view=dial]) #readingTitle{font-size:clamp(.79rem,1.7svh,.93rem)}
+#face:not([data-view=dial]) #frequency{font-size:clamp(.88rem,1.9svh,1.06rem)}
 #feedback{font-size:1.06rem;color:var(--muted);margin:20px 0 0;text-align:center;min-height:1.6em;font-variant-numeric:tabular-nums}
 .live #feedback,.live #readingTitle{color:var(--accent)}
 .live #readingTitle{font-size:1.15rem;font-weight:600}
@@ -126,7 +149,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 @media(hover:hover){
   .iconButton:hover,.sound:hover,.testRow button:hover,.cal button:hover{background:#35373b}
   #listen:hover,.key:hover,#settings:hover{filter:brightness(1.12)}
-  nav button:hover,#auto:hover{color:white}
+  nav button:hover,#auto:hover,#views button:hover{color:white}
 }
 @media(min-width:761px) and (max-height:760px){
   header{height:74px}main{padding-top:25px}.workspace{margin-top:28px}#head{width:min(100%,350px);margin-top:8px}#face{max-width:425px}#readout{font-size:5.7rem}.action{padding-top:23px}
@@ -146,6 +169,9 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   .workspace{display:flex;flex-direction:column;margin-top:clamp(19px,3.5svh,35px);gap:0}
   .workspace:before{display:none}
   .strings,.meter,.action,.chromatic{width:100%;padding:0}
+  #views{max-width:284px;margin-bottom:5px}
+  #views button{height:33px}
+  #history text{font-size:16px}
   #face{width:min(100%,42svh,395px);min-width:min(284px,100%)}
   #readout{font-size:clamp(4.3rem,9.4svh,5.55rem);margin:1.3% 0 .5%}#readingTitle{font-size:.88rem}.live #readingTitle{font-size:1.02rem}
   #frequency{font-size:1.08rem}#feedback{margin:clamp(6px,1.15svh,12px) 0 0;font-size:.98rem}
@@ -163,6 +189,9 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 @media(max-width:760px) and (max-height:740px){
   .shell{padding-bottom:max(10px,env(safe-area-inset-bottom))}header{height:56px}main{padding-top:0}
   .workspace{margin-top:16px}#face{width:39svh;min-width:min(250px,100%)}#readout{font-size:clamp(3.5rem,8.7svh,4.1rem)}
+  #views{max-width:258px;margin-bottom:4px}
+  #face:not([data-view=dial]) #readout{font-size:2rem}
+  #face:not([data-view=dial]) #readingTitle,#face:not([data-view=dial]) #frequency{line-height:1.25}
   #feedback{margin-top:3px}#readingTitle{font-size:.82rem}#frequency{font-size:1rem}
   .strings,.chromatic{margin-top:9px;padding-top:2px}#head{width:31svh;min-width:min(216px,100%)}.key{height:43px}
   .action{padding-top:6px}#listen{height:49px}
@@ -191,13 +220,26 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   #readout{font-size:3.15rem}#readingTitle,.live #readingTitle{font-size:.83rem}
   .display{top:39%}#frequency{font-size:.94rem}
 }
+@media(max-width:760px) and (max-height:600px) and (orientation:portrait){
+  header{height:49px}
+  nav button{height:33px}
+  .workspace{margin-top:6px}
+  .strings,.chromatic{margin-top:4px}
+  .stringFooter,.stringFooter .sound{min-height:36px}
+  .chromatic{min-height:172px}
+  #listen{height:43px}
+}
 @media(max-width:760px) and (max-height:740px){
   #dial text{font-size:19px}
 }
 @media(max-width:760px) and (max-height:510px) and (orientation:landscape){
-  .shell{max-width:730px}.workspace{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}.meter,.action{padding:0}
-  nav{max-width:350px;margin:0 auto}nav .icon{display:none}.strings,.chromatic{border-top:none;margin:0}.action{align-self:start}
-  #face{width:min(95%,255px)}#listen{height:43px}
+  .shell{max-width:730px}header{height:49px}
+  .workspace{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-top:4px}.meter,.action{padding:0}
+  nav{max-width:350px;margin:0 auto}nav button{height:31px}nav .icon{display:none}
+  .strings,.chromatic{border-top:none;margin:0}.action{align-self:start}
+  #views button{height:29px}
+  #face{width:min(95%,235px);min-width:0}#face:not([data-view=dial]) #readingTitle{line-height:1.3}
+  #listen{height:43px}
 }
 @media(display-mode:standalone) and (max-width:760px){
   header{height:59px}.workspace{margin-top:17px}
@@ -205,11 +247,23 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   #face{width:min(100%,39svh,365px)}#head{max-width:31svh}
 }
 @media(display-mode:standalone) and (max-height:649px){#head{max-width:none}}
+@media(max-width:760px) and (min-height:650px) and (max-height:740px){
+  header{height:53px}
+  nav button{height:34px}
+  #views button{height:29px}
+  #face{width:37.5svh}
+}
 @media(max-width:760px) and (min-height:650px) and (max-height:685px){
-  .workspace{margin-top:11px}
-  #head{width:228px}
+  .workspace{margin-top:7px}
+  #head{width:211px}
   .strings{margin-top:5px}
   .action{padding-top:2px}
+}
+@media(max-width:760px) and (min-height:831px){
+  .workspace{margin-top:clamp(17px,2.25svh,26px)}
+  .strings,.chromatic{margin-top:clamp(9px,1.5svh,18px)}
+  #face{width:min(100%,40svh,395px)}
+  #head{width:min(96%,31svh,340px)}
 }
 </style>
 </head>
@@ -227,6 +281,9 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   <symbol id="i-bass" viewBox="0 0 24 24"><path d="M17 9c1 1-1.6 2.7-1.6 4.8 0 1.9 2 1.7 1.2 2.3-2 1.4-3.6.1-4.8 2.8-2.8 5.3-11.3-1-8.1-5 1.5-1.9 4-1.2 5-3.2 1-2.3 2-3 4.3-3M8 16 19 5l.2-1.6L22 2l-.2 3-2.3 1.6L10 16M6 15l3 3"/></symbol>
   <symbol id="i-ukulele" viewBox="0 0 24 24"><path d="m13.9 9 3.4-3.4 1.8 1.8-3.4 3.4c1.2 2.3.4 4.2-1.7 5.2-1.3.7-1.2 2.3-3.2 3.9-2 1.7-4.7 1.5-6.4-.3-1.8-1.7-2-4.4-.3-6.4 1.6-2 3.2-1.9 3.9-3.2 1-2.1 2.9-2.9 5.2-1.7Z"/><path d="m17.3 5.6 1.2-2.4 2.3-.1-.1 2.3-1.6 2M6.8 16.4l1.4 1.4"/><circle cx="11.7" cy="12.7" r="1.65"/></symbol>
   <symbol id="i-chromatic" viewBox="0 0 24 24"><path d="M9 3 6 21M18 3l-3 18M4 9l17-2M3 17l17-2"/></symbol>
+  <symbol id="i-dial" viewBox="0 0 24 24"><path d="M3 17a9 9 0 0 1 18 0M10 17l5-5"/></symbol>
+  <symbol id="i-strobe" viewBox="0 0 24 24"><path d="M4 8v8m4-10v12m4-14v16m4-14v12m4-10v8"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 4v16h16M7 14l4-4 4 2 5-5"/></symbol>
 </svg>
 <div class="shell">
 <header>
@@ -246,8 +303,29 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   </nav>
   <div class="workspace">
     <section class="meter" aria-label="หน้าปัดวัดเสียง">
-      <div id="face">
+      <div id="views" role="group" aria-label="เลือกรูปแบบการวัด">
+        <button type="button" data-view="dial" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-dial"/></svg>หน้าปัด</button>
+        <button type="button" data-view="strobe" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-strobe"/></svg>สโตรบ</button>
+        <button type="button" data-view="history" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>กราฟเวลา</button>
+      </div>
+      <div id="face" data-view="dial">
         <svg id="dial" viewBox="0 0 420 260" aria-hidden="true"></svg>
+        <div id="strobe" class="alternate" aria-hidden="true">
+          <div class="strobeWindow"><div id="strobeTrack"></div></div>
+          <div class="strobeScale"><span>← ต่ำ</span><span>0</span><span>สูง →</span></div>
+        </div>
+        <svg id="history" class="alternate" viewBox="0 0 360 112" role="img" aria-label="กราฟค่าคลาดเคลื่อน 5 วินาทีล่าสุด ตั้งแต่ลบ 50 ถึงบวก 50 เซนต์">
+          <rect x="36" y="10" width="320" height="78" rx="9" fill="#171c1d" stroke="#333a3b"/>
+          <path d="M36 29.5h320M36 68.5h320M100 10v78M164 10v78M228 10v78M292 10v78" fill="none" stroke="#2a3234"/>
+          <path d="M36 49h320" stroke="#68ebbd" stroke-opacity=".55" stroke-dasharray="4 4"/>
+          <path id="historyPath"/>
+          <circle id="historyPoint" r="3.5" opacity="0"/>
+          <text x="28" y="14" text-anchor="end">+50¢</text>
+          <text x="28" y="53" text-anchor="end">0</text>
+          <text x="28" y="92" text-anchor="end">−50¢</text>
+          <text x="36" y="109">5 วินาทีก่อน</text>
+          <text x="356" y="109" text-anchor="end">ตอนนี้</text>
+        </svg>
         <div class="display">
           <div id="readingTitle">เสียงเป้าหมาย</div>
           <div id="readout"><span id="letter">E</span><span id="octave">2</span></div>
@@ -305,6 +383,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
     <p>ค่าลบคือเสียงต่ำ ให้ค่อย ๆ ขันสาย ค่าบวกคือเสียงสูง ให้ค่อย ๆ คลายสาย เมื่อเสียงนิ่งใกล้ศูนย์จะขึ้นว่า “ตรงเสียง” 100 เซนต์เท่ากับ 1 ครึ่งเสียง</p>
     <p>ระบบอัตโนมัติจะเลือกสายที่ใกล้ที่สุด หากเลือกผิด ให้แตะชื่อโน้ตของสายที่ต้องการเพื่อล็อกสาย ตรวจชื่อสายก่อนหมุนลูกบิดเสมอ ถ้าค่าเพี้ยนมากให้ตรวจอ็อกเทฟหรือใช้โครมาติกก่อน</p>
   </section>
+  <section><h3>รูปแบบการวัด</h3><p>หน้าปัดแสดงค่าปัจจุบัน สโตรบเป็นแถบที่เลื่อนตามค่าเซนต์ที่วัดได้ เสียงต่ำเลื่อนไปซ้าย เสียงสูงเลื่อนไปขวา และหยุดที่ศูนย์ กราฟเวลาแสดงค่าที่วัดได้ใน 5 วินาทีล่าสุด โดยเว้นช่วงเมื่อวัดค่าไม่ได้</p></section>
   <section><h3>เบสและเสียงรบกวน</h3><p>ใช้ห้องเงียบ วางไมค์ใกล้แหล่งเสียง และหลีกเลี่ยงลมจากพัดลม เสียง B0 อาจเบาเกินไปสำหรับไมค์หรือลำโพงบางรุ่น ถ้าอ่านค่าไม่ได้ ลองต่ออินเทอร์เฟซเสียงที่มือถือรองรับ</p></section>
   <section><h3>ติดตั้งและใช้ออฟไลน์</h3>
     <p>iPhone ใช้ Safari แตะแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม” เปิดเป็นเว็บแอป ส่วน Android ใช้เมนู Chrome แล้วเลือก “เพิ่มลงในหน้าจอหลัก” หรือ “ติดตั้งแอป”</p>
@@ -951,13 +1030,105 @@ const ukuleleWidths=[[1.75,2.6,2.15,1.65],[2.9,2.6,2.15,1.65],[3,2.55,2.1,1.7]];
 for(const m in ids)if(Number.isInteger(saved.ids?.[m])&&presets[m][saved.ids[m]])ids[m]=saved.ids[m];
 let a=Number.isInteger(saved.a)&&saved.a>=415&&saved.a<=466?saved.a:440;
 let tolerance=[.5,1,2,3].includes(saved.tolerance)?saved.tolerance:1;
-const save=()=>{try{localStorage.setItem(prefKey,JSON.stringify({mode,ids,a,tolerance}))}catch{}};
+let view=['strobe','history'].includes(saved.view)?saved.view:'dial';
+const save=()=>{try{localStorage.setItem(prefKey,JSON.stringify({mode:demo?.back?.mode??mode,ids,a,tolerance,view}))}catch{}};
 let keys=[],index=0,auto=true,active=false,pending=false,demo=null,run=0;
 let lastNote,nowReading=null,reference=null,refTimer,reason='',lastZone;
 const tracker=new PitchTrack();
 const mic=new AudioInput(onFrame,code=>{stop();report(code)});
 const signed=v=>Math.abs(v)<.05?'0.0':(v>0?'+':'−')+Math.abs(v).toFixed(1);
 const target=()=>keys[index]??69;
+const viewButtons=$$('#views button');
+const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const historyLength=5000,freshFor=150,strobePeriod=36;
+const history=[];
+const strobeTrack=$('#strobeTrack'),historyPath=$('#historyPath'),historyPoint=$('#historyPoint');
+let historyTarget=null,historyBroken=true,historyPaintedAt=-Infinity;
+let phase=0,speed=0,sampleTime=-Infinity,frame=null,frameTime=0;
+function trimHistory(time){
+  while(history.length&&history[0].time<time-historyLength)history.shift();
+}
+function drawHistory(time){
+  trimHistory(time);
+  let path='',x,y;
+  for(const [i,sample] of history.entries()){
+    x=(356-(time-sample.time)*320/historyLength).toFixed(1);
+    y=(49-clamp(sample.cents,-50,50)*.78).toFixed(1);
+    path+=(i===0||sample.broken?'M':'L')+x+' '+y;
+  }
+  historyPath.setAttribute('d',path);
+  historyPoint.setAttribute('opacity',history.length?'1':'0');
+  if(history.length){
+    historyPoint.setAttribute('cx',x);
+    historyPoint.setAttribute('cy',y);
+  }
+  historyPaintedAt=time;
+}
+function strobeRunning(time){
+  return view==='strobe'&&speed!==0&&time-sampleTime<=freshFor&&!reducedMotion?.matches;
+}
+function syncMeterAnimation(time){
+  const needed=active&&!document.hidden&&(strobeRunning(time)||view==='history'&&history.length);
+  if(needed&&frame===null&&window.requestAnimationFrame){
+    frameTime=time;
+    frame=window.requestAnimationFrame(animateMeter);
+  }else if(!needed&&frame!==null){
+    window.cancelAnimationFrame(frame);
+    frame=null;
+  }
+}
+function animateMeter(time){
+  frame=null;
+  if(active&&!document.hidden){
+    if(strobeRunning(time)){
+      phase=(phase+speed*clamp(time-frameTime,0,50)/1000)%strobePeriod;
+      strobeTrack.style.transform='translateX('+phase.toFixed(2)+'px)';
+    }
+    if(view==='history'&&time-historyPaintedAt>=50)drawHistory(time);
+  }
+  syncMeterAnimation(time);
+}
+function setView(next,remember=true){
+  if(view!==next&&frame!==null){
+    window.cancelAnimationFrame(frame);
+    frame=null;
+  }
+  view=next;
+  $('#face').setAttribute('data-view',view);
+  viewButtons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+  const time=performance.now();
+  if(view==='history')drawHistory(time);
+  syncMeterAnimation(time);
+  if(remember)save();
+}
+function resetMeterViews(){
+  history.length=0;historyTarget=null;historyBroken=true;
+  phase=speed=0;sampleTime=-Infinity;
+  strobeTrack.style.transform='translateX(0px)';
+  const time=performance.now();
+  drawHistory(time);
+  syncMeterAnimation(time);
+}
+function updateMeterViews(reading,time){
+  const measured=reading&&!reading.held&&!reading.switching&&Number.isFinite(reading.cents);
+  if(measured){
+    if(reading.acquired||historyTarget!==reading.target){
+      history.length=0;
+      historyTarget=reading.target;
+      historyBroken=true;
+    }
+    history.push({time,cents:reading.cents,broken:historyBroken||time-sampleTime>freshFor});
+    historyBroken=false;
+    sampleTime=time;
+    speed=Math.abs(reading.cents)<.05?0:clamp(reading.cents*4,-132,132);
+  }else{
+    historyBroken=true;
+    speed=0;
+  }
+  if(view==='history')drawHistory(time);
+  else trimHistory(time);
+  syncMeterAnimation(time);
+}
 function buildDial(){
   const geom=(deg,rad)=>[210+rad*Math.sin(Math.PI*deg/180),228-rad*Math.cos(Math.PI*deg/180)].map(v=>v.toFixed(2));
   const arc=(r,lo,hi)=>'M'+geom(lo,r)+'A'+r+' '+r+' 0 0 1 '+geom(hi,r);
@@ -1008,6 +1179,7 @@ function setMode(next,remember=true){
 }
 function resetTrack(){
   tracker.reset();nowReading=null;
+  resetMeterViews();
   mic.reset(auto?0:hz(target(),a));
   $('#auto').setAttribute('aria-checked',auto);
   show(null);
@@ -1028,7 +1200,9 @@ function highlight(n){
 }
 function onFrame(result){
   if(!active)return;
-  const reading=tracker.update(result,performance.now(),keys,a,auto?null:target());
+  const time=performance.now();
+  const reading=tracker.update(result,time,keys,a,auto?null:target());
+  updateMeterViews(reading,time);
   if(reading===nowReading)return;
   nowReading=reading;
   if(reading && keys.length && auto)index=keys.indexOf(reading.target);
@@ -1154,6 +1328,8 @@ function calibrate(n){
   resetTrack();save();
 }
 $$('nav button').forEach(b=>b.onclick=()=>{if(demo||mode!==b.dataset.mode)setMode(b.dataset.mode)});
+viewButtons.forEach(b=>b.onclick=()=>{if(view!==b.dataset.view)setView(b.dataset.view)});
+reducedMotion?.addEventListener?.('change',()=>syncMeterAnimation(performance.now()));
 $('#preset').onchange=e=>{
   const nextMode=mode,val=Number(e.target.value);
   if(demo)stop();
@@ -1179,7 +1355,7 @@ function background(){silence();if(active||pending)stop('พักไมค์�
 document.addEventListener('visibilitychange',()=>{if(document.hidden)background()});
 window.addEventListener('pagehide',background);
 $('#notes').innerHTML=Array.from({length:12},(_,i)=>'<span>'+note(i)+'</span>').join('');
-buildDial();setMode(mode);calibrate(a);
+buildDial();setView(view,false);setMode(mode);calibrate(a);
 async function offline(){
   const status=$('#cacheMsg');
   if(true){status.textContent='ไฟล์เดี่ยว · เปิดได้โดยไม่ใช้อินเทอร์เน็ต';return}
