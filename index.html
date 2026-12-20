@@ -454,8 +454,8 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
           y += taps[k] * (samples[offset+k] + samples[offset + 2*mid-k]);
         x[j] = y;
       }
-      // Stop reporting old notes when the input falls silent. A sharp rise
-      // in level also bounds the usable history after a fresh attack.
+      // Stop reporting old notes when the input falls silent. Bound the
+      // analysis to recent samples after an attack or a large level change.
       const block = Math.round(rate * .032);
       let start = 0, rms = 0, prev = 0;
       for (let j = n; j >= block; j -= block) {
@@ -463,8 +463,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
         for (let k = j-block; k < j; k++) { s += x[k]; ss += x[k]*x[k]; }
         const level = Math.sqrt(Math.max(0, ss/block - (s/block)**2));
         if (j === n) { rms = level; if (!(rms > .00012)) return null; }
-        if (level < prev*.23) {start = j; break;}
-        if (level > rms*6) return null;
+        if (level < prev*.23 || level > rms*6) {start = j; break;}
         prev = level;
       }
       const span = n - start;
@@ -563,6 +562,25 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
           if (others.filter(agrees).length >= 2 && chosen.some(p => nearMains(p) && !agrees(p))) measured = others;
         }
       }
+      if (chosen.length === 3 && quality >= .65) {
+        // Downweight a partial that may blend with a mains line only
+        // when both a fundamental and another harmonic support the fit.
+        const radius = Math.min(12, 1.825*rate/frames);
+        const nearMains = p => Math.min(Math.abs(p.hz - 50), Math.abs(p.hz - 60)) < radius;
+        const suspect = chosen.filter(p => p.k > 1 && nearMains(p));
+        if (suspect.length === 1) {
+          const [partial] = suspect;
+          const others = chosen.filter(p => p !== partial);
+          const fundamental = others.find(p => p.k === 1);
+          if (fundamental && !nearMains(fundamental)) {
+            const ref = fit(others);
+            const agrees = p => Math.abs(ref.hz*p.k*Math.sqrt(1 + ref.stretch*(p.k*p.k-1)) - p.hz) < .02 + .00025*p.hz;
+            if (others.every(agrees) && !agrees(partial) && clarity(corr, rate/ref.hz) >= .65) {
+              measured = chosen.map(p => p === partial ? {...p, amp: .2*p.amp} : p);
+            }
+          }
+        }
+      }
       let result = fit(measured);
       if (measured.length >= 3) {
         const consistent = measured.filter(p => {
@@ -578,7 +596,10 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       for (const p of chosen) coverage += p.amp*p.amp;
       coverage = Math.min(1, coverage * focus);
       if (coverage < .30 || (coverage < .60 && quality < .50)) return null;
-      const confidence = clamp(.58 * quality + .42 * coverage, 0, 1);
+      // A single peak at the mains frequency gives no timbral evidence
+      // that distinguishes a musical tone from electrical interference.
+      const isolatedMains = chosen.length === 1 && Math.min(Math.abs(result.hz - 50), Math.abs(result.hz - 60)) < .18;
+      const confidence = clamp(.58 * quality + .42 * coverage, 0, isolatedMains ? .64 : 1);
       return {hz: result.hz, confidence, rms, clarity: quality, harmonics: chosen.length, windowMs: frames*1000/rate};
     }
   }
@@ -621,36 +642,41 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
     constructor(){this.reset()}
     reset(){
       this.samples=[];this.value=null;this.last=-Infinity;this.candidate=null;
-      this.target=null;this.lastDisplayed=null;this.outlier=null;
+      this.target=null;this.lastDisplayed=null;this.outlier=null;this.evidence=[];
+    }
+    hold(){
+      this.evidence=[];
+      return this.lastDisplayed?{...this.lastDisplayed,stable:false,directionCents:0,held:true}:null;
     }
     update(result,time,keys,a=440,lock=null){
       if(time-this.last>240) this.reset();
-      if(!result || !Number.isFinite(result.hz)|| result.hz<=0) {
-        this.candidate=null;
-        return this.lastDisplayed?{...this.lastDisplayed,stable:false,held:true}:null;
+      const v=Number.isFinite(result?.hz)&&result.hz>0?midi(result.hz,a):NaN;
+      if(!Number.isFinite(v)||!Number.isFinite(result?.confidence)||result.confidence<.65){
+        this.candidate=null;this.outlier=null;
+        return this.hold();
       }
-      const v=midi(result.hz,a);
-      // One or two unstable analysis windows can follow a discontinuity in
-      // a MediaStream. Confirm a change away from a settled note, at most
-      // three hops. A consistent change still gets through after a single hop.
-      if(this.lastDisplayed?.stable && Math.abs(this.value-v)>.005 && Math.abs(this.value-v)<=.68){
-        const pending=this.outlier;
-        if(!pending || (pending.count<3 && Math.abs(pending.v-v)>.004 &&
-          !(pending.count===2 && (v-pending.v)*(pending.v-pending.prev)>0 && (pending.v-this.value)*(v-pending.v)>0))){
-          this.outlier={v,prev:pending?.v,count:(pending?.count||0)+1};
-          return {...this.lastDisplayed,stable:false,held:true};
-        }
-        this.samples=[pending.v];
-      }
-      this.outlier=null;
-      // Require a second nearby observation before accepting a large pitch jump.
-      if(this.value!==null && Math.abs(this.value-v)>0.68){
-        if(this.candidate===null || Math.abs(this.candidate-v)>0.35){
-          this.candidate=v;return {...this.lastDisplayed,stable:false,held:true};
+      // Require nearby observations on consecutive frames before accepting a large jump.
+      if(this.value!==null && Math.abs(this.value-v)>.68){
+        this.outlier=null;
+        if(this.candidate===null || Math.abs(this.candidate-v)>.35){
+          this.candidate=v;return this.hold();
         }
         this.reset();
       }
       this.candidate=null;
+      // Use the sample history to detect a settled pitch even while the needle catches up.
+      const settled=this.samples.length===3&&Math.max(...this.samples)-Math.min(...this.samples)<=.015;
+      const latest=this.samples.at(-1);
+      if(settled && Math.abs(latest-v)>.005){
+        const pending=this.outlier;
+        if(!pending || (pending.count<3 && Math.abs(pending.v-v)>.004 &&
+          !(pending.count===2 && (v-pending.v)*(pending.v-pending.prev)>0 && (pending.v-latest)*(v-pending.v)>0))){
+          this.outlier={v,prev:pending?.v,count:(pending?.count||0)+1};
+          return this.hold();
+        }
+        this.samples=[pending.v];
+      }
+      this.outlier=null;
       this.last=time;
       this.samples.push(v);
       if(this.samples.length>3) this.samples.shift();
@@ -661,11 +687,17 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       let nearest=lock??(keys.length?keys.reduce((x,y)=>Math.abs(y-this.value)<Math.abs(x-this.value)?y:x):Math.round(this.value));
       if(lock===null && this.target!==null && nearest!==this.target &&
         Math.abs(this.target-this.value)<Math.abs(nearest-this.value)+.05)nearest=this.target;
+      if(nearest!==this.target)this.evidence=[];
       this.target=nearest;
-      const freq=hz(this.value,a);
-      const spread=(Math.max(...this.samples)-Math.min(...this.samples))*100;
-      return this.lastDisplayed={hz:freq,target:nearest,cents:cents(freq,hz(nearest,a)),
-        confidence:result.confidence,stable:this.samples.length===3&&spread<=1.5&&result.confidence>=.65};
+      const ref=hz(nearest,a), freq=hz(this.value,a);
+      const rawCents=cents(result.hz,ref), previous=this.evidence.at(-1);
+      const directionCents=previous*rawCents>0
+        ? Math.sign(rawCents)*Math.min(Math.abs(previous),Math.abs(rawCents)) : 0;
+      this.evidence.push(rawCents);
+      if(this.evidence.length>3)this.evidence.shift();
+      const spread=Math.max(...this.evidence)-Math.min(...this.evidence);
+      return this.lastDisplayed={hz:freq,target:nearest,cents:cents(freq,ref),
+        confidence:result.confidence,stable:this.evidence.length===3&&spread<=1.5,directionCents};
     }
   }
   globalThis.Tuning={presets,note,octave,name,hz,midi,cents,clamp,PitchTrack};
@@ -690,6 +722,8 @@ class AudioInput {
   stop(){
     this.run++;
     clearInterval(this.timer);
+    this.timer=null;
+    this.cancelResumeWait?.();
     if(this.worker)this.worker.terminate();
     if(this.stream)this.stream.getTracks().forEach(t=>t.stop());
     if(this.ctx && this.ctx.state!=='closed')this.ctx.close().catch(()=>{});
@@ -728,7 +762,16 @@ class AudioInput {
       first.onended=()=>stop('ended');
       this.settings=first.getSettings?.()||{};
     }
-    await Promise.race([resumed,new Promise(r=>setTimeout(r,700))]);
+    await new Promise(resolve=>{
+      const finish=()=>{
+        clearTimeout(timeout);
+        if(this.cancelResumeWait===finish)this.cancelResumeWait=null;
+        resolve();
+      };
+      const timeout=setTimeout(finish,700);
+      this.cancelResumeWait=finish;
+      resumed.then(finish);
+    });
     if(!valid())return false;
     if(ctx.state!=='running'){ctx.resume().catch(()=>{});}
     const started=ctx.currentTime;
@@ -749,6 +792,8 @@ class AudioInput {
       const now=performance.now(), t=ctx.currentTime;
       if(t<=lastAudioTime){
         if(now-lastProgress>2500)stop('paused');
+        // Age the last measurement without passing the same samples to the detector.
+        else deliver({result:null,rev:this.revision});
         return;
       }
       lastAudioTime=t;lastProgress=now;
@@ -959,10 +1004,13 @@ function onFrame(result){
 }
 function show(reading){
   const n=reading?.target??target(), val=reading?.cents||0;
-  const inTune=reading && reading.stable && Math.abs(val)<=tolerance;
+  const inTune=reading && !reading.held && reading.stable && Math.abs(val)<=tolerance;
+  const wrongString=reading && !reading.held && Math.abs(val)>110;
+  const direction=reading && !reading.held && Math.abs(val)>tolerance &&
+    Math.abs(reading.directionCents)>tolerance && Math.sign(reading.directionCents)===Math.sign(val);
   document.body.classList.toggle('live',!!reading);
   document.body.classList.toggle('good',!!inTune);
-  document.body.style.setProperty('--accent',!reading||inTune?'var(--mint)':'var(--hot)');
+  document.body.style.setProperty('--accent',!reading||inTune?'var(--mint)':wrongString||direction?'var(--hot)':'var(--muted)');
   $('#pointer').style.transform='rotate('+clamp(val*1.6,-80,80)+'deg)';
   $('#needle').setAttribute('opacity',reading?'1':'0');
   const waiting=active&&!reading&&auto;
@@ -979,11 +1027,10 @@ function show(reading){
   let status;
   if(reading){
     if(reading.held)status='กำลังวัดซ้ำ';
-    else if(Math.abs(val)>110) status='ตรวจสายอีกครั้ง · ได้ยิน '+name(Math.round(Tuning.midi(f,a)));
-    else if(reading.confidence<.65)status='เสียงไม่ชัด · ดีดอีกครั้ง';
+    else if(wrongString) status='ตรวจสายอีกครั้ง · ได้ยิน '+name(Math.round(Tuning.midi(f,a)));
     else if(inTune) status='ตรงเสียง';
-    else if(Math.abs(val)<=tolerance)status='รอเสียงนิ่ง';
-    else status=val<0?'เสียงต่ำ · ขันสายขึ้น':'เสียงสูง · คลายสายลง';
+    else if(direction)status=val<0?'เสียงต่ำ · ขันสายขึ้น':'เสียงสูง · คลายสายลง';
+    else status='รอเสียงนิ่ง';
   }else status=pending?'รออนุญาตไมโครโฟน':active?'ดีดทีละสายแล้วปล่อยให้เสียงนิ่ง':reason||'เปิดไมค์แล้วดีดทีละสาย';
   if(demo)status='เสียงจำลอง '+name(demo.note)+' · '+(reading?status:'กำลังวัด');
   if($('#feedback').textContent!==status)$('#feedback').textContent=status;
