@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101113">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fret">
-<title>Fret • จูนกีตาร์และเบส</title>
+<title>Fret • จูนกีตาร์ เบส และอูคูเลเล่</title>
 
 
 
@@ -43,11 +43,11 @@ h1{font-size:2rem;letter-spacing:-1.45px;gap:11px;font-weight:680}
 .iconButton{width:44px;border-radius:50%}
 #help .icon{width:26px;height:26px;stroke-width:1.6}
 main{padding-top:clamp(32px,5.5vh,74px)}
-nav{isolation:isolate;position:relative;width:min(100%,414px);margin:auto;background:#212327;border-radius:16px;padding:5px;box-shadow:inset 0 0 0 1px #ffffff04}
-nav button{position:relative;flex:1;height:43px;border-radius:12px;z-index:1;font-weight:570;color:#afb1b8}
+nav{--nav-inset:5px;isolation:isolate;position:relative;width:min(100%,414px);margin:auto;background:#212327;border-radius:16px;padding:var(--nav-inset);box-shadow:inset 0 0 0 1px #ffffff04}
+nav button{position:relative;flex:1 1 0;min-width:0;height:43px;gap:6px;border-radius:12px;z-index:1;font-weight:570;color:#afb1b8;white-space:nowrap}
 nav .icon{width:20px;height:20px}
 nav button[aria-pressed=true]{color:#f7f8f9}
-#slider{position:absolute;inset:5px auto 5px 5px;width:calc((100% - 10px) / 3);border-radius:12px;background:linear-gradient(#404246,#36383c);box-shadow:inset 0 1px #ffffff14,0 1px 4px #0004;transition:transform .35s var(--ease)}
+#slider{position:absolute;inset:var(--nav-inset) auto var(--nav-inset) var(--nav-inset);width:calc((100% - 2 * var(--nav-inset)) / 4);border-radius:12px;background:linear-gradient(#404246,#36383c);box-shadow:inset 0 1px #ffffff14,0 1px 4px #0004;transition:transform .35s var(--ease)}
 .workspace{position:relative;display:grid;grid-template-columns:52fr 48fr;grid-template-rows:1fr auto;max-width:1050px;margin:clamp(38px,7.2vh,100px) auto 0;align-items:center}
 .workspace:before{content:"";position:absolute;top:3%;bottom:3%;left:52%;width:1px;background:linear-gradient(transparent,var(--line) 15%,var(--line) 85%,transparent)}
 .meter,.strings,.chromatic,.action{min-width:0;display:flex;flex-direction:column;align-items:center}
@@ -139,7 +139,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   header{height:clamp(62px,8.4svh,80px);border:0}
   h1{font-size:1.75rem;gap:9px}.mark{width:28px;height:28px}
   .tools{gap:2px;margin-right:-7px}#settings{font-size:.89rem;gap:9px;background:none;border:0;padding:0 8px}
-  main{padding-top:3px}nav{max-width:none;border-radius:14px;padding:4px}nav button{height:38px;font-size:.96rem;gap:7px}#slider{top:4px;bottom:4px;border-radius:11px}
+  main{padding-top:3px}nav{--nav-inset:4px;max-width:none;border-radius:14px}nav button{height:38px;font-size:.96rem;gap:5px}#slider{border-radius:11px}
   nav .icon{width:18px;height:18px}
   .workspace{display:flex;flex-direction:column;margin-top:clamp(19px,3.5svh,35px);gap:0}
   .workspace:before{display:none}
@@ -165,8 +165,9 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   .strings,.chromatic{margin-top:9px;padding-top:2px}#head{width:31svh;min-width:min(216px,100%)}.key{height:43px}
   .action{padding-top:6px}#listen{height:49px}
 }
+@media(max-width:440px){nav .icon{display:none}}
 @media(max-width:370px){
-  .shell{padding-inline:14px}nav button{font-size:.9rem;gap:4px}#auto{gap:5px}#preset{font-size:.94rem}
+  .shell{padding-inline:14px}nav button{font-size:.9rem}#auto{gap:5px}#preset{font-size:.94rem}
 }
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important}}
 @media(max-width:760px) and (min-height:650px) and (max-height:794px){
@@ -193,7 +194,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 }
 @media(max-width:760px) and (max-height:510px) and (orientation:landscape){
   .shell{max-width:730px}.workspace{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}.meter,.action{padding:0}
-  nav{max-width:350px;margin:0 auto}.strings,.chromatic{border-top:none;margin:0}.action{align-self:start}
+  nav{max-width:350px;margin:0 auto}nav .icon{display:none}.strings,.chromatic{border-top:none;margin:0}.action{align-self:start}
   #face{width:min(95%,255px)}#listen{height:43px}
 }
 @media(display-mode:standalone) and (max-width:760px){
@@ -222,6 +223,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   <symbol id="i-tone" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9a4.5 4.5 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
   <symbol id="i-guitar" viewBox="0 0 24 24"><path d="M16 10.5c.7 3.2-.6 4.9-3.6 5.4-.9 3.4-2.5 5.1-5.1 5.1A5 5 0 0 1 3 16.6c0-2.7 1.7-4.2 5.1-5.1.5-3 2.2-4.3 5.4-3.6l4.8-5 2.8-.1-.1 2.8Z"/><circle cx="10" cy="14" r="1.5"/><path d="m11 13 7.7-7.7"/></symbol>
   <symbol id="i-bass" viewBox="0 0 24 24"><path d="M17 9c1 1-1.6 2.7-1.6 4.8 0 1.9 2 1.7 1.2 2.3-2 1.4-3.6.1-4.8 2.8-2.8 5.3-11.3-1-8.1-5 1.5-1.9 4-1.2 5-3.2 1-2.3 2-3 4.3-3M8 16 19 5l.2-1.6L22 2l-.2 3-2.3 1.6L10 16M6 15l3 3"/></symbol>
+  <symbol id="i-ukulele" viewBox="0 0 24 24"><path d="m13.9 9 3.4-3.4 1.8 1.8-3.4 3.4c1.2 2.3.4 4.2-1.7 5.2-1.3.7-1.2 2.3-3.2 3.9-2 1.7-4.7 1.5-6.4-.3-1.8-1.7-2-4.4-.3-6.4 1.6-2 3.2-1.9 3.9-3.2 1-2.1 2.9-2.9 5.2-1.7Z"/><path d="m17.3 5.6 1.2-2.4 2.3-.1-.1 2.3-1.6 2M6.8 16.4l1.4 1.4"/><circle cx="11.7" cy="12.7" r="1.65"/></symbol>
   <symbol id="i-chromatic" viewBox="0 0 24 24"><path d="M9 3 6 21M18 3l-3 18M4 9l17-2M3 17l17-2"/></symbol>
 </svg>
 <div class="shell">
@@ -237,6 +239,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
     <div id="slider"></div>
     <button data-mode="guitar" aria-pressed="true"><svg class="icon"><use href="#i-guitar"/></svg>กีตาร์</button>
     <button data-mode="bass" aria-pressed="false"><svg class="icon"><use href="#i-bass"/></svg>เบส</button>
+    <button data-mode="ukulele" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-ukulele"/></svg>อูคูเลเล่</button>
     <button data-mode="chromatic" aria-pressed="false"><svg class="icon"><use href="#i-chromatic"/></svg>โครมาติก</button>
   </nav>
   <div class="workspace">
@@ -295,9 +298,10 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 <dialog id="guide">
   <div class="title"><h2>วิธีใช้ Fret</h2><button class="iconButton close" aria-label="ปิด"><svg class="icon"><use href="#i-close"/></svg></button></div>
   <section><h3>จูนทีละสาย</h3>
-    <p>เลือกกีตาร์หรือเบส แล้วเลือกรูปแบบการตั้งสาย เช่น เบส 5 สายสำหรับ B0 แตะ “เริ่มจูน” และอนุญาตไมโครโฟน พักสายอื่นด้วยมือแล้วดีดสายเปล่าเบา ๆ รอให้เสียงช่วงแรกนิ่งลง</p>
+    <p>เลือกกีตาร์ เบส หรืออูคูเลเล่ แล้วเลือกรูปแบบการตั้งสาย เช่น เบส 5 สายสำหรับ B0 แตะ “เริ่มจูน” และอนุญาตไมโครโฟน พักสายอื่นด้วยมือแล้วดีดสายเปล่าเบา ๆ รอให้เสียงช่วงแรกนิ่งลง</p>
+    <p>อูคูเลเล่ 4 สายแบบ High G ตั้งสาย 4 เป็น G4 ส่วน Low G ตั้งเป็น G3 ให้เลือกแบบที่ตรงกับชุดสายที่ใส่อยู่ สำหรับบาริโทนให้เลือก Baritone (D3, G3, B3, E4 จากสาย 4 ถึงสาย 1)</p>
     <p>ค่าลบคือเสียงต่ำ ให้ค่อย ๆ ขันสาย ค่าบวกคือเสียงสูง ให้ค่อย ๆ คลายสาย เมื่อเสียงนิ่งใกล้ศูนย์จะขึ้นว่า “ตรงเสียง” 100 เซนต์เท่ากับ 1 ครึ่งเสียง</p>
-    <p>ระบบอัตโนมัติจะเลือกสายที่ใกล้ที่สุด หากเลือกผิด ให้แตะชื่อโน้ตข้างหัวกีตาร์เพื่อล็อกสาย ตรวจชื่อสายก่อนหมุนลูกบิดเสมอ ถ้าค่าเพี้ยนมากให้ตรวจอ็อกเทฟหรือใช้โครมาติกก่อน</p>
+    <p>ระบบอัตโนมัติจะเลือกสายที่ใกล้ที่สุด หากเลือกผิด ให้แตะชื่อโน้ตของสายที่ต้องการเพื่อล็อกสาย ตรวจชื่อสายก่อนหมุนลูกบิดเสมอ ถ้าค่าเพี้ยนมากให้ตรวจอ็อกเทฟหรือใช้โครมาติกก่อน</p>
   </section>
   <section><h3>เบสและเสียงรบกวน</h3><p>ใช้ห้องเงียบ วางไมค์ใกล้แหล่งเสียง และหลีกเลี่ยงลมจากพัดลม เสียง B0 อาจเบาเกินไปสำหรับไมค์หรือลำโพงบางรุ่น ถ้าอ่านค่าไม่ได้ ลองต่ออินเทอร์เฟซเสียงที่มือถือรองรับ</p></section>
   <section><h3>ติดตั้งและใช้ออฟไลน์</h3>
@@ -585,7 +589,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 </script>
 <script>
 'use strict';
-// String order is always lowest frequency first. MIDI 69 is the calibrated A4.
+// Presets list physical strings from highest string number to 1. MIDI 69 is the calibrated A4.
 (() => {
   const presets = {
     guitar: [
@@ -599,6 +603,9 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       ['6 สาย · Standard',23,28,33,38,43,48],['4 สาย · Drop D',26,33,38,43],
       ['4 สาย · Drop C',24,31,36,41],['4 สาย · Half step down',27,32,37,42],
       ['5 สาย · Drop A',21,28,33,38,43]
+    ],
+    ukulele: [
+      ['Standard (High G)',67,60,64,69],['Low G',55,60,64,69],['Baritone',50,55,59,64]
     ],
     chromatic:[['โครมาติก']]
   };
@@ -769,7 +776,7 @@ globalThis.AudioInput=AudioInput;
 <script>
 'use strict';
 // A headstock diagram. Each string, post, nut slot and button uses the same index.
-globalThis.drawHead = function(keys,host,choose) {
+globalThis.drawHead = function(keys,host,choose,stringWidths) {
   const n=keys.length, left=Math.ceil(n/2);
   const parts=[];
   const path='M132 16 Q154 26 178 17 L200 7 222 17 Q246 26 268 16 Q281 18 276 39 C267 80 261 139 261 218 Q261 254 249 278 L249 304 H151 V278 Q139 254 139 218 C139 139 133 80 124 39 Q119 18 132 16Z';
@@ -831,7 +838,7 @@ globalThis.drawHead = function(keys,host,choose) {
   <path d="M150 301H250L252 364H148Z" fill="url(#neck)" stroke="#998060" stroke-width="2"/>
   <rect x="149" y="290" width="102" height="13" rx="2" fill="url(#bone)"/>`);
   lines.forEach(({x,y,joint,nx,i,l})=>{
-    const w=(n===4?4.1:3.05)-i*(n===4?.57:.41);
+    const w=stringWidths?.[i]??(n===4?4.1:3.05)-i*(n===4?.57:.41);
     const d=`M${x} ${y-7}Q${joint} ${y-7} ${joint} ${y} L${nx} 295 L${nx+(nx-200)*.02} 363`;
     parts.push(`<use href="#peg" x="${x}" y="${y}"/>
       <path d="${d}" transform="translate(1.2 1)" stroke="#100c09" opacity=".75" stroke-width="${w+1.2}"/>
@@ -862,7 +869,8 @@ const prefKey='fret.preferences.v1';
 let saved={};
 try {saved=JSON.parse(localStorage.getItem(prefKey))||{}} catch {}
 let mode=Object.hasOwn(presets,saved.mode)?saved.mode:'guitar';
-const ids={guitar:0,bass:0,chromatic:0};
+const ids={guitar:0,bass:0,ukulele:0,chromatic:0};
+const ukuleleWidths=[[1.75,2.6,2.15,1.65],[2.9,2.6,2.15,1.65],[3,2.55,2.1,1.7]];
 for(const m in ids)if(Number.isInteger(saved.ids?.[m])&&presets[m][saved.ids[m]])ids[m]=saved.ids[m];
 let a=Number.isInteger(saved.a)&&saved.a>=415&&saved.a<=466?saved.a:440;
 let tolerance=[.5,1,2,3].includes(saved.tolerance)?saved.tolerance:1;
@@ -906,7 +914,7 @@ function renderPreset(){
   index=0;auto=true;lastZone=null;
   const isChroma=mode==='chromatic';
   $('.chromatic').hidden=!isChroma;$('.strings').hidden=isChroma;
-  if(!isChroma)drawHead(keys,$('#head'),selectString);
+  if(!isChroma)drawHead(keys,$('#head'),selectString,mode==='ukulele'?ukuleleWidths[ids.ukulele]:undefined);
   resetTrack();
 }
 function setMode(next,remember=true){
