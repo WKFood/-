@@ -75,7 +75,7 @@ nav button[aria-pressed=true]{color:#f7f8f9}
 #historyPath{fill:none;stroke:var(--mint);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #historyPoint{fill:var(--mint);stroke:#162320;stroke-width:1.2}
 #pointer{transform-origin:210px 228px}
-#pointer.easing{transition:transform .09s ease-out}
+#pointer.easing{transition:transform .022s linear}
 #pointer path,#pointer circle{transition:fill .18s}
 .display{position:absolute;inset:34% 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 #readingTitle{color:var(--muted);font-size:.96rem;font-weight:500;min-height:1.55em;line-height:1.55}
@@ -805,10 +805,12 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       const rawCents=cents(result.hz,ref), previous=this.evidence.at(-1);
       const directionCents=previous*rawCents>0
         ? Math.sign(rawCents)*Math.min(Math.abs(previous),Math.abs(rawCents)) : 0;
+      // Faster sampling must not shorten the confirmation period for green.
+      if(!this.evidence.length)this.evidenceStart=time;
       this.evidence.push(rawCents);
       if(this.evidence.length>3)this.evidence.shift();
       const spread=Math.max(...this.evidence)-Math.min(...this.evidence);
-      return this.lastDisplayed={...reading,stable:this.evidence.length===3&&spread<=1.5,directionCents};
+      return this.lastDisplayed={...reading,stable:this.evidence.length===3&&time-this.evidenceStart>=100&&spread<=1.5,directionCents};
     }
   }
   globalThis.Tuning={presets,note,octave,name,hz,midi,cents,clamp,PitchTrack};
@@ -912,7 +914,8 @@ class AudioInput {
       const count=Math.min(size,Math.round(sr*Math.min(t-started,.32)));
       if(inFlight||count<.09*sr)return;
       analyser.getFloatTimeDomainData(pcm);
-      const samples=pcm.slice(size-count);
+      // Synchronous detection can reuse the analyser buffer. Only transfer a copy to a worker.
+      const samples=this.worker?pcm.slice(size-count):pcm.subarray(size-count);
       const rev=this.revision,hint=this.hint||0;
       if(this.worker){
         inFlight=true;busyAt=now;
@@ -922,7 +925,7 @@ class AudioInput {
         catch{stop('audioError')}
       }
     };
-    this.timer=setInterval(tick,50);
+    this.timer=setInterval(tick,25);
     return true;
   }
 }
@@ -1057,7 +1060,9 @@ function drawHistory(time){
     path+=(i===0||sample.broken?'M':'L')+x+' '+y;
   }
   historyPath.setAttribute('d',path);
-  historyPoint.setAttribute('opacity',history.length?'1':'0');
+  historyPath.setAttribute('transform','translate(0 0)');
+  historyPoint.setAttribute('transform','translate(0 0)');
+  historyPoint.setAttribute('opacity',history.length&&!historyBroken&&time-sampleTime<=freshFor?'1':'0');
   if(history.length){
     historyPoint.setAttribute('cx',x);
     historyPoint.setAttribute('cy',y);
@@ -1084,7 +1089,16 @@ function animateMeter(time){
       phase=(phase+speed*clamp(time-frameTime,0,50)/1000)%strobePeriod;
       strobeTrack.style.transform='translateX('+phase.toFixed(2)+'px)';
     }
-    if(view==='history'&&time-historyPaintedAt>=50)drawHistory(time);
+    // Scroll existing measured points between audio ticks without inventing samples.
+    if(view==='history'){
+      const elapsed=time-historyPaintedAt;
+      if(elapsed>=50)drawHistory(time);
+      else if(elapsed>0&&!reducedMotion?.matches){
+        const shift='translate('+(-elapsed*320/historyLength).toFixed(2)+' 0)';
+        historyPath.setAttribute('transform',shift);
+        historyPoint.setAttribute('transform',shift);
+      }
+    }
   }
   syncMeterAnimation(time);
 }
@@ -1112,7 +1126,7 @@ function resetMeterViews(){
 function updateMeterViews(reading,time){
   const measured=reading&&!reading.held&&!reading.switching&&Number.isFinite(reading.cents);
   if(measured){
-    if(reading.acquired||historyTarget!==reading.target){
+    if(historyTarget!==reading.target||time-sampleTime>240){
       history.length=0;
       historyTarget=reading.target;
       historyBroken=true;
@@ -1125,8 +1139,10 @@ function updateMeterViews(reading,time){
     historyBroken=true;
     speed=0;
   }
-  if(view==='history')drawHistory(time);
-  else trimHistory(time);
+  if(view==='history'){
+    if(measured||time-historyPaintedAt>=50)drawHistory(time);
+    else historyPoint.setAttribute('opacity','0');
+  }else trimHistory(time);
   syncMeterAnimation(time);
 }
 function buildDial(){
@@ -1233,9 +1249,14 @@ function show(reading){
     readout.style.animationName=readout.style.animationName==='rise'?'rise-alt':'rise';
     lastNote=label+String(n);
   }
-  $('#readingTitle').textContent=reading?signed(val)+' เซนต์':waiting?'กำลังฟัง':!keys.length?'เสียงอ้างอิง':'เสียงเป้าหมาย';
+  const outside=Math.abs(val)>50;
+  $('#readingTitle').textContent=reading?signed(val)+' เซนต์'+(!measuring?' · ล่าสุด':outside?' · เกินสเกล':''):
+    active?'กำลังฟัง':!keys.length?'เสียงอ้างอิง':'เสียงเป้าหมาย';
   const f=reading?.hz??hz(n,a);
-  $('#frequency').textContent=waiting?'— Hz':f.toFixed(f<65?3:2)+' Hz';
+  // Never present a reference or a held measurement as live microphone input.
+  const unavailable=active&&!reading;
+  $('#frequency').style.opacity=reading&&!measuring?'.55':'1';
+  $('#frequency').textContent=unavailable?'— Hz':f.toFixed(f<65?3:2)+' Hz';
   let status;
   if(reading){
     if(reading.held || reading.switching)status='กำลังวัดซ้ำ';
