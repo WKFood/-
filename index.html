@@ -304,6 +304,25 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 #remove15{color:#ffaaa1;background:transparent}
 @media(min-width:780px) and (orientation:landscape){.practice{max-width:640px}}
 @media(max-height:450px) and (orientation:landscape){#studio{max-width:720px;display:grid;grid-template-columns:1fr 2fr;gap:8px 20px}#deck{grid-column:2;grid-row:1/6;padding:14px}#studio>.bar15{flex-wrap:wrap;margin:0}#studio>button{margin:0}#wave15{margin-top:4px}#transport15{margin-top:2px}#song15{margin:6px 0}}
+#practice16{min-width:0;border:1px solid var(--line);border-radius:20px;padding:14px;margin:12px 0 0;background:#191c1f;font-size:.94rem;font-variant-numeric:tabular-nums}
+#practice16 button{margin:0;min-height:44px;font-size:.9rem;border-radius:12px}
+.speed16,.loop16,#more16>div,#parts16>div{display:flex;align-items:center;gap:6px;justify-content:space-between}
+#percent16{color:var(--mint);font-weight:650;font-size:1.15rem}
+#practice16 #normal16,#practice16 #loop16{width:68px;flex-shrink:0}
+#practice16 button[aria-pressed=true]{background:var(--mint);color:#132821}
+#practice16 p{font-size:.83rem;color:#b3bfc0;margin:7px 0 0}
+#more16 summary{cursor:pointer;padding:13px 0 3px;border-top:1px solid var(--line);margin-top:10px}
+#more16>div{margin-top:12px;flex-wrap:wrap}
+#more16 input,#more16 select{background:#292d31;border:none;border-radius:9px;padding:6px;accent-color:var(--mint);min-height:40px}
+#more16 input[type=checkbox]{min-height:0;width:18px;height:18px;vertical-align:middle}
+#bpm16{width:63px}
+#title16{min-width:0;flex:1}
+#practice16 #save16,#practice16 #parts16 button:last-child{width:auto;padding:0 10px;color:var(--mint)}
+#parts16>div{width:100%}
+#parts16 button:first-child{overflow-wrap:anywhere;min-width:0;flex:1}
+#parts16:empty{display:none}
+#practice16 #info16{min-height:1.6em}
+@media(max-height:450px) and (orientation:landscape){#practice16{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -412,6 +431,25 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
     </div>
     <p id="status15" role="status"></p>
   </article>
+  <fieldset id="practice16" disabled>
+    <div class="speed16"><label for="rate16">ความเร็ว</label><output id="percent16">100%</output><button id="normal16">คืนค่า</button></div>
+    <input id="rate16" type="range" min="25" max="150" step="5" value="100" aria-label="ความเร็วเพลง">
+    <div class="loop16">
+      <button id="a16" aria-label="ตั้งจุดเริ่ม A">A · 0:00</button>
+      <button id="b16" aria-label="ตั้งจุดจบ B">B · —</button>
+      <button id="loop16" aria-pressed="false">↻ วน</button>
+    </div>
+    <p id="info16" role="status"></p>
+    <details id="more16">
+      <summary>นับเข้า · เร่งความเร็ว · บันทึกท่อน</summary>
+      <div><label><input type="checkbox" id="count16"> นับเข้า 4 จังหวะ</label><label><input id="bpm16" type="number" min="30" max="300" value="120" inputmode="numeric"> BPM</label></div>
+      <p>ใส่ BPM ของเพลงที่ความเร็วปกติ</p>
+      <div><label><input type="checkbox" id="ramp16"> เพิ่ม 5% ทุก</label><label><select id="every16" aria-label="จำนวนรอบก่อนเพิ่มความเร็ว"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select> รอบ</label></div>
+      <p>เปิดวน A–B และเริ่มต่ำกว่า 100% เพื่อเร่งจนถึงความเร็วจริง</p>
+      <div><input type="text" maxlength="50" id="title16" placeholder="ชื่อท่อน เช่น โซโล" aria-label="ชื่อท่อน"><button id="save16">บันทึกท่อน</button></div>
+      <div id="parts16"></div>
+    </details>
+  </fieldset>
   <button data-go="library">เปิดคลังเพลงและเพลย์ลิสต์</button>
   <details id="ear15"><summary>ฝึกฟังเสียงตามชุดสาย</summary>
 
@@ -1232,6 +1270,148 @@ globalThis.createStudio=function(navigate,silence){
   const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
   const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   let queue=[],db,current,sound,url,frame,revision=0,editing=false,warning='',lastSave=-1;
+  let pendingSeek=null;
+  const positionNow=()=>pendingSeek??sound.currentTime;
+  function seekTo(t){
+    if(sound.seeking){pendingSeek=t;return}
+    pendingSeek=null;
+    if(sound.currentTime!==t)sound.currentTime=t;
+  }
+    const rate=$('#rate16'),loopButton=$('#loop16'),info=$('#info16'),panel=$('#practice16');
+  const count=$('#count16'),bpm=$('#bpm16'),ramp=$('#ramp16'),every=$('#every16');
+  let A=0,B=0,loop=false,rounds=0,parts=[],lead=null;
+  const stamp=t=>time(t)+'.'+Math.floor(t*10+1e-6)%10;
+  function updatePractice(){
+    $('#a16').textContent='A '+stamp(A);
+    $('#b16').textContent='B '+stamp(B);
+    loopButton.setAttribute('aria-pressed',String(loop));
+    loopButton.textContent=loop?'↻ เปิด':'↻ วน';
+    info.textContent=loop?'รอบที่ '+(rounds+1)+(ramp.checked&&+rate.value<100?' · เพิ่ม 5% ทุก '+every.value+' รอบ':''):'เลื่อนไปต้นท่อน กด A แล้วเลือกจุดจบด้วย B';
+    $('#percent16').textContent=rate.value+'%';
+    rate.setAttribute('aria-valuetext',rate.value+'%');
+  }
+  function changeSpeed(value){
+    rate.value=value;
+    sound.preservesPitch=true;
+    if('webkitPreservesPitch' in sound)sound.webkitPreservesPitch=true;
+    sound.playbackRate=+rate.value/100;
+    updatePractice();
+  }
+  function resetPractice(){
+    panel.disabled=true;
+    A=B=rounds=0;loop=false;count.checked=ramp.checked=false;
+    every.value='2';bpm.value='120';$('#title16').value='';
+    parts=[];renderParts();changeSpeed(100);
+  }
+  function readyPractice(){
+    B=sound.duration;panel.disabled=false;
+    try{
+      const saved=JSON.parse(read('parts.'+current.id));
+      if(Array.isArray(saved))parts=saved.filter(p=>p&&typeof p.name==='string'&&p.a>=0&&p.b<=B+.001&&p.b-p.a>=.3&&p.speed>=25&&p.speed<=150);
+    }catch{}
+    renderParts();updatePractice();
+  }
+  function persistParts(){
+    try{localStorage.setItem(key+'parts.'+current.id,JSON.stringify(parts));return true}
+    catch{info.textContent='บันทึกไม่ได้ โปรดตรวจพื้นที่และสิทธิ์จัดเก็บ';return false}
+  }
+  function renderParts(){
+    const rows=$('#parts16');rows.replaceChildren();
+    for(const p of parts){
+      const row=document.createElement('div');
+      row.append(button(p.name+' · '+stamp(p.a)+' – '+stamp(p.b)+' · '+p.speed+'%',()=>{
+        pause();A=p.a;B=Math.min(sound.duration,p.b);loop=true;rounds=0;
+        bpm.value=p.bpm;count.checked=p.count;ramp.checked=p.ramp;every.value=p.every;
+        changeSpeed(p.speed);move(A);
+      }),button('ลบ',()=>{
+        if(!confirm('ลบท่อน '+p.name+'?'))return;
+        const previous=parts;parts=parts.filter(x=>x!==p);
+        if(!persistParts())parts=previous;
+        renderParts();
+      }));
+      rows.append(row);
+    }
+  }
+  const tempo=()=>Math.min(300,Math.max(30,Math.round(+bpm.value||120)));
+  $('#save16').onclick=()=>{
+    if(B-A<.3){info.textContent='ท่อนต้องยาวอย่างน้อย 0.3 วินาที';return}
+    const title=$('#title16');
+    parts.push({name:title.value.trim()||'ท่อน '+(parts.length+1),a:A,b:B,speed:+rate.value,
+      bpm:tempo(),count:count.checked,ramp:ramp.checked,every:every.value});
+    if(!persistParts()){parts.pop();return}
+    title.value='';renderParts();info.textContent='บันทึกท่อนแล้ว';
+  };
+  function cancelLead(){
+    if(!lead)return;
+    const old=lead;lead=null;clearTimeout(old.timer);
+    old.ctx.close().catch(()=>{});
+    updatePractice();
+  }
+  async function countIn(){
+    silence();
+    const el=sound;
+    let session;
+    try{
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();
+      session=lead={ctx};
+      const beat=60/(tempo()*el.playbackRate);
+      refresh();
+      await ctx.resume();
+      if(lead!==session)return;
+      const start=ctx.currentTime+.04;
+      for(let i=0;i<4;i++){
+        const at=start+i*beat,osc=ctx.createOscillator(),gain=ctx.createGain();
+        osc.frequency.value=i===0?1100:780;
+        gain.gain.setValueAtTime(.13,at);gain.gain.exponentialRampToValueAtTime(.0001,at+.065);
+        osc.connect(gain).connect(ctx.destination);osc.start(at);osc.stop(at+.07);
+      }
+      const tick=()=>{
+        if(lead!==session)return;
+        const elapsed=ctx.currentTime-start;
+        if(elapsed>=beat*4){
+          cancelLead();refresh();
+          if(sound===el)play();
+          return;
+        }
+        toggle.textContent=String(Math.max(1,Math.floor(elapsed/beat)+1));
+        session.timer=setTimeout(tick,20);
+      };
+      tick();
+    }catch{
+      if(session&&lead!==session)return;
+      cancelLead();refresh();info.textContent='นับเข้าไม่ได้ ลองปิดนับเข้าแล้วเล่นอีกครั้ง';
+    }
+  }
+  function practiceStart(){
+    if(loop&&(positionNow()<A||positionNow()>=B))seekTo(A);
+    if(count.checked)countIn();else play();
+  }
+  function repeatSection(){
+    rounds++;
+    if(ramp.checked&&rounds%Number(every.value)===0&&+rate.value<100)changeSpeed(Math.min(100,+rate.value+5));
+    seekTo(A);updatePractice();
+  }
+  function edit(){if(lead)pause();rounds=0}
+  rate.oninput=()=>{edit();changeSpeed(rate.value)};
+  $('#normal16').onclick=()=>{edit();changeSpeed(100)};
+  for(const field of [count,bpm,ramp,every])field.onchange=()=>{edit();bpm.value=tempo();updatePractice()};
+  $('#a16').onclick=()=>{
+    edit();const t=positionNow();
+    if(sound.duration-t<.3){info.textContent='เลือก A ก่อนจบเพลงอย่างน้อย 0.3 วินาที';return}
+    loop=false;A=t;if(B-A<.3)B=sound.duration;
+    updatePractice();draw();
+  };
+  $('#b16').onclick=()=>{
+    edit();const t=positionNow();
+    if(t-A<.3){info.textContent='เลือก B หลัง A อย่างน้อย 0.3 วินาที';return}
+    B=t;loop=true;updatePractice();move(A);
+  };
+  loopButton.onclick=()=>{
+    edit();
+    if(B-A<.3){info.textContent='ท่อนสั้นเกินไป';return}
+    loop=!loop;updatePractice();if(loop)move(A);else draw();
+  };
+
   function read(k){try{return localStorage.getItem(key+k)}catch{return null}}
   function write(k,v){try{localStorage.setItem(key+k,v)}catch{warning='เครื่องนี้จำตำแหน่งซ้อมไม่ได้'}}
   function message(s){status.textContent=hint.textContent=[s,warning].filter(Boolean).join(' · ')}
@@ -1284,6 +1464,12 @@ globalThis.createStudio=function(navigate,silence){
       canvasCtx.fillStyle=i/count<p?'#68ebbd':'#667876';
       canvasCtx.fillRect(i*6,(h-y)/2,4,y);
     }
+    if(B>0&&+seek.max>0&&(loop||A>0||B<+seek.max)){
+      const scale=w/(+seek.max);
+      canvasCtx.fillStyle='#68ebbd25';canvasCtx.fillRect(A*scale,0,(B-A)*scale,h);
+      canvasCtx.fillStyle='#ffc474';
+      for(const t of [A,B])canvasCtx.fillRect(Math.min(w-5,t*scale),0,5,h);
+    }
     canvasCtx.fillStyle='#fff';canvasCtx.fillRect((w-3)*p,0,3,h);
     $('#elapsed15').textContent=time(+seek.value);
     seek.setAttribute('aria-valuetext',time(+seek.value));
@@ -1311,25 +1497,30 @@ globalThis.createStudio=function(navigate,silence){
     }catch{if(token===revision)message('แสดงเฉพาะแถบเวลา ยังเลื่อนเพลงได้')}
   }
   function remember(){
-    if(sound?.readyState && current)write(current.id,sound.ended?0:sound.currentTime);
+    if(sound?.readyState && current)write(current.id,sound.ended?0:positionNow());
   }
   function refresh(){
     cancelAnimationFrame(frame);
     if(!sound)return;
     const playing=!sound.paused&&!sound.ended;
+    if(lead){
+      toggle.textContent='…';toggle.setAttribute('aria-label','ยกเลิกนับเข้า');return;
+    }
+    if(playing&&loop&&!sound.seeking&&pendingSeek===null&&sound.currentTime>=B)repeatSection();
     if(toggle.textContent!==(playing?'Ⅱ':'▶'))toggle.textContent=playing?'Ⅱ':'▶';
     toggle.setAttribute('aria-label',playing?'พักเพลง':'เล่น');
-    seek.value=sound.currentTime;draw();
+    seek.value=positionNow();draw();
     const second=Math.floor(sound.currentTime);
     if(second!==lastSave){lastSave=second;remember()}
     if(playing)frame=requestAnimationFrame(refresh);
   }
   function pause(){
+    cancelLead();
     if(!sound)return;
     sound.pause();remember();refresh();
   }
   function release(){
-    ++revision;pause();
+    ++revision;pause();pendingSeek=null;
     if(sound){sound.removeAttribute('src');sound.load();URL.revokeObjectURL(url)}
     sound=null;current=null;lastSave=-1;
   }
@@ -1342,6 +1533,7 @@ globalThis.createStudio=function(navigate,silence){
   function load(track,autoplay){
     release();current=track;
     const token=revision,el=sound=new Audio();
+    resetPractice();
     const position=Math.max(0,Number(read(track.id))||0);
     write('last',track.id);
     $('#song15').textContent=track.title;
@@ -1354,7 +1546,7 @@ globalThis.createStudio=function(navigate,silence){
       seek.max=el.duration;toggle.disabled=seek.disabled=false;
       $('#duration15').textContent=time(el.duration);
       if(position<el.duration)el.currentTime=position;
-      refresh();wave(track,token);
+      readyPractice();refresh();wave(track,token);
     };
     el.onerror=async()=>{
       if(token!==revision)return;
@@ -1370,7 +1562,10 @@ globalThis.createStudio=function(navigate,silence){
       }
       message('เล่นไฟล์นี้ไม่ได้ ลองใช้ WAV หรือ M4A แบบ AAC หรือ ALAC 16 บิต');
     };
-    el.onplay=el.onpause=el.onseeked=()=>{
+    el.addEventListener('seeked',()=>{
+      if(token===revision&&pendingSeek!==null&&!el.seeking)seekTo(pendingSeek);
+    });
+    el.ontimeupdate=el.onplay=el.onpause=el.onseeked=()=>{
       if(token!==revision)return;
       if(!el.paused&&(document.hidden||$('#studio').hidden))el.pause();
       refresh();
@@ -1379,6 +1574,7 @@ globalThis.createStudio=function(navigate,silence){
       if(token!==revision)return;
       refresh();remember();
       if($('#studio').hidden||document.hidden)return;
+      if(loop){repeatSection();play();return}
       while(queue.length){
         const next=tracks.get(queue.shift());
         if(next){load(next,true);break}
@@ -1387,14 +1583,16 @@ globalThis.createStudio=function(navigate,silence){
     el.preload='auto';el.src=url=URL.createObjectURL(track.file);
     if(autoplay)play();
   }
-  toggle.onclick=()=>sound?.paused?play():pause();
+  toggle.onclick=()=>!lead&&sound?.paused?practiceStart():pause();
   function move(seconds){
     if(!sound||seek.disabled)return;
-    sound.currentTime=Math.min(sound.duration,Math.max(0,seconds));remember();refresh();
+    if(lead)pause();
+    if(loop&&(seconds<A||seconds>=B)){loop=false;rounds=0;updatePractice()}
+    seekTo(Math.min(sound.duration,Math.max(0,seconds)));remember();refresh();
   }
   seek.oninput=()=>move(+seek.value);
-  $('#back15').onclick=()=>sound&&move(sound.currentTime-5);
-  $('#forward15').onclick=()=>sound&&move(sound.currentTime+5);
+  $('#back15').onclick=()=>sound&&move(positionNow()-5);
+  $('#forward15').onclick=()=>sound&&move(positionNow()+5);
   function button(text,action){
     const b=document.createElement('button');b.textContent=text;b.onclick=action;return b;
   }
@@ -1422,7 +1620,7 @@ globalThis.createStudio=function(navigate,silence){
         tracks.delete(track.id);
         for(const l of lists.values())if(l.ids.includes(track.id)){l.ids=l.ids.filter(id=>id!==track.id);save(l.id,l)}
         if(current===track){queue=[];load(tracks.get('demo'),false)}
-        try{localStorage.removeItem(key+track.id)}catch{}
+        try{localStorage.removeItem(key+track.id);localStorage.removeItem(key+'parts.'+track.id)}catch{}
         render();
       }));
       rows.append(row);
