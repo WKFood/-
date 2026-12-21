@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101113">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fret">
-<title>Fret 1.4.2 • จูนกีตาร์ เบส และอูคูเลเล่</title>
+<title>Fret 1.5 • จูนกีตาร์ เบส และอูคูเลเล่</title>
 
 
 
@@ -279,6 +279,31 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 .practice button{width:100%;min-height:48px;border-radius:16px;font-weight:600;margin-top:12px;background:#25282c}
 .practice article button{color:#101714;background:var(--mint);margin-top:24px}
 #sequence{font-size:1.35rem;line-height:1.8;margin-top:20px;font-variant-numeric:tabular-nums}
+.practice{margin:clamp(6px,2vh,24px) auto;padding:0 0 24px}
+.bar15,#transport15,.row15{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bar15 h2,.practice .bar15 button,.practice .row15 button{margin:0}
+.practice .bar15 button{width:auto;padding:0 14px;min-height:44px;font-size:.92rem;color:var(--mint);white-space:nowrap}
+.practice>.bar15{margin-bottom:16px}
+#deck{background:radial-gradient(ellipse at top right,#234039 0,transparent 68%),#191c1f}
+#song15{font-size:clamp(1.3rem,5vw,1.9rem);line-height:1.24;overflow-wrap:anywhere;letter-spacing:-.03em}
+#wave15{position:relative;margin:18px 0 4px}
+#wave15 canvas{display:block;width:100%;height:clamp(62px,12vh,116px)}
+#wave15 input{position:absolute;inset:0;height:100%;margin:0;opacity:0;cursor:pointer}
+#wave15:focus-within{outline:1px solid var(--mint);outline-offset:4px;border-radius:4px}
+.times15,.practice #status15,.practice #hint15,.practice .privacy15{font-size:.86rem;color:#abb7b5;font-variant-numeric:tabular-nums}
+#transport15{justify-content:center;gap:clamp(16px,6vw,36px);margin-top:14px}
+#transport15 button{border-radius:50%;width:48px;height:48px;min-height:0;margin:0;background:#ffffff0d;color:var(--white);font-size:.93rem}
+#transport15 #toggle15{background:var(--mint);color:#0e211a;width:64px;height:64px;font-size:1.4rem}
+#status15:not(:empty),.privacy15{margin:14px 0 0;text-align:center}
+#ear15 summary{padding:17px 0 4px;cursor:pointer;color:#b6bbc2;text-align:center}
+#lists15 select{min-width:0;flex:1;background:#202326;border-radius:12px;padding:0 10px}
+.row15{border-bottom:1px solid var(--line);padding:7px 0}
+.row15 button:first-child{flex:1;text-align:left;justify-content:flex-start;min-width:0;overflow-wrap:anywhere;background:none}
+.row15 button:last-child:not(:first-child){width:auto;min-width:44px;padding:0 9px;font-size:.85rem}
+.row15 button:first-child:before{content:'▷';color:var(--mint)}
+#remove15{color:#ffaaa1;background:transparent}
+@media(min-width:780px) and (orientation:landscape){.practice{max-width:640px}}
+@media(max-height:450px) and (orientation:landscape){#studio{max-width:720px;display:grid;grid-template-columns:1fr 2fr;gap:8px 20px}#deck{grid-column:2;grid-row:1/6;padding:14px}#studio>.bar15{flex-wrap:wrap;margin:0}#studio>button{margin:0}#wave15{margin-top:4px}#transport15{margin-top:2px}#song15{margin:6px 0}}
 </style>
 </head>
 <body>
@@ -371,22 +396,48 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   </div>
 </main>
 <main class="practice" id="studio" hidden>
-  <h2>Studio</h2>
+  <div class="bar15"><h2>Studio</h2><button data-import>＋ นำเข้าเพลง</button></div>
+  <article id="deck">
+    <small id="kind15">FRET ORIGINAL</small>
+    <h3 id="song15">Mint Avenue</h3>
+    <div id="wave15">
+      <canvas width="960" height="180" aria-hidden="true"></canvas>
+      <input type="range" min="0" max="1" value="0" step=".01" aria-label="ตำแหน่งเพลง">
+    </div>
+    <div class="bar15 times15"><span id="elapsed15">0:00</span><span id="duration15">0:00</span></div>
+    <div id="transport15">
+      <button id="back15" aria-label="ย้อน 5 วินาที">−5s</button>
+      <button id="toggle15" aria-label="เล่น" disabled>▶</button>
+      <button id="forward15" aria-label="เดินหน้า 5 วินาที">+5s</button>
+    </div>
+    <p id="status15" role="status"></p>
+  </article>
+  <button data-go="library">เปิดคลังเพลงและเพลย์ลิสต์</button>
+  <details id="ear15"><summary>ฝึกฟังเสียงตามชุดสาย</summary>
+
   <article><small>EAR TRAINING</small><h3 id="exercise"></h3>
     <p id="tuningInfo"></p><div id="sequence"></div>
     <button id="playStudy">เล่นเสียงตัวอย่าง</button>
   </article>
-  <button data-go="library">คลังเสียง</button><button data-go="tuner">กลับไปจูน</button>
+  </details><button data-go="tuner">กลับไปจูน</button>
 </main>
 <main class="practice" id="library" hidden>
-  <h2>Library</h2>
-  <article><small>FRET ORIGINAL · 01</small><h3>ฝึกฟังเสียงตามชุดสาย</h3>
+  <div class="bar15"><h2>Library</h2><button data-import>＋ นำเข้าเพลง</button></div>
+  <div class="bar15" id="lists15"><select aria-label="เพลย์ลิสต์"></select><button id="new15">＋ เพลย์ลิสต์</button></div>
+  <p id="hint15" role="status"></p>
+  <div id="rows15"></div>
+  <button id="manage15" hidden>จัดการเพลงในเพลย์ลิสต์</button>
+  <button id="remove15" hidden>ลบเพลย์ลิสต์</button>
+  <p class="privacy15">MP3 · WAV · M4A ตามที่เครื่องรองรับ<br>จัดเก็บในเบราว์เซอร์นี้เท่านั้น การล้างข้อมูลเว็บจะลบเพลงที่เก็บไว้</p>
+
+  <article style="margin-top:18px"><small>FRET ORIGINAL · 01</small><h3>ฝึกฟังเสียงตามชุดสาย</h3>
     <p>ฟังทีละโน้ตตามชุดสายที่เลือกใน Tuner หรือฟังสเกล C เมเจอร์ในโหมดโครมาติก</p>
     <button id="openStudy">เล่นใน Studio</button>
   </article>
   <button data-go="tuner">กลับไปจูน</button>
 </main>
 </div>
+<input id="files15" hidden type="file" multiple accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4">
 <dialog id="options">
   <div class="title"><h2>ตั้งค่า</h2><button class="iconButton close" aria-label="ปิด"><svg class="icon"><use href="#i-close"/></svg></button></div>
   <section><label for="calibration">ความถี่อ้างอิง A4</label>
@@ -1014,6 +1065,273 @@ globalThis.AudioSession=AudioSession;
 </script>
 <script>
 'use strict';
+globalThis.createStudio=function(navigate,silence){
+  const $=s=>document.querySelector(s), seek=$('#wave15 input'), canvas=$('#wave15 canvas');
+  const canvasCtx=canvas.getContext('2d'), toggle=$('#toggle15'), select=$('#lists15 select');
+  const status=$('#status15'),hint=$('#hint15'),files=$('#files15');
+  const key='fret.studio.1.',tracks=new Map(),lists=new Map();
+  const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  let queue=[],db,current,sound,url,frame,revision=0,editing=false,warning='',lastSave=-1;
+  function read(k){try{return localStorage.getItem(key+k)}catch{return null}}
+  function write(k,v){try{localStorage.setItem(key+k,v)}catch{warning='เครื่องนี้จำตำแหน่งซ้อมไม่ได้'}}
+  function message(s){status.textContent=hint.textContent=[s,warning].filter(Boolean).join(' · ')}
+  function store(id,record){
+    if(!db)return Promise.resolve(false);
+    return new Promise(resolve=>{
+      try{
+        const tx=db.transaction('items','readwrite'),items=tx.objectStore('items');
+        if(record)items.put(record,id);else items.delete(id);
+        tx.oncomplete=()=>resolve(true);
+        tx.onabort=()=>resolve(false);
+      }catch{resolve(false)}
+    });
+  }
+  async function save(id,item){
+    if(!await store(id,item)){
+      warning='บันทึกไม่ได้ การเปลี่ยนแปลงนี้ใช้ได้เฉพาะครั้งนี้';
+      message('');
+      return false;
+    }
+    return true;
+  }
+  // Original 8-bar bass, plucked chords and kick rendered locally to PCM.
+  function demo(){
+    const rate=22050,n=rate*16,buf=new ArrayBuffer(44+2*n),d=new DataView(buf);
+    const tag=(i,s)=>[...s].forEach((c,j)=>d.setUint8(i+j,c.charCodeAt(0)));
+    tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
+    for(const [i,v] of [[4,36+n*2],[16,16],[24,rate],[28,rate*2],[40,n*2]])d.setUint32(i,v,true);
+    for(const [i,v] of [[20,1],[22,1],[32,2],[34,16]])d.setUint16(i,v,true);
+    const roots=[38,34,41,36,38,34,36,33];
+    for(let i=0;i<n;i++){
+      const t=i/rate,bar=Math.floor(t/2),step=Math.floor(t*4)%8,x=t%.25,b=t%.5;
+      const root=roots[bar],third=[0,4,7].includes(bar)?3:4;
+      const note=(m,s)=>Math.sin(2*Math.PI*440*2**((m-69)/12)*s);
+      const bass=root+[0,7,12,7][step>>1];
+      const lead=root+24+[0,7,third,12,7,third,14,7][step];
+      const v=(.30*note(bass,b)+.11*note(bass+12,b))*Math.exp(-7*b)*Math.min(1,b*240)
+        +.27*note(lead,x)*Math.exp(-19*x)*Math.min(1,x*450)
+        +.23*Math.sin(300*b+14*(1-Math.exp(-45*b)))*Math.exp(-18*b);
+      d.setInt16(44+i*2,Math.round(v*31000),true);
+    }
+    return new Blob([buf],{type:'audio/wav'});
+  }
+  function draw(){
+    const p=Number(seek.value)/Number(seek.max),w=canvas.width,h=canvas.height;
+    canvasCtx.clearRect(0,0,w,h);
+    const peaks=current?.peaks||[],count=160;
+    for(let i=0;i<count;i++){
+      const y=Math.max(3,(peaks[i]||0)*(h-6));
+      canvasCtx.fillStyle=i/count<p?'#68ebbd':'#667876';
+      canvasCtx.fillRect(i*6,(h-y)/2,4,y);
+    }
+    canvasCtx.fillStyle='#fff';canvasCtx.fillRect((w-3)*p,0,3,h);
+    $('#elapsed15').textContent=time(+seek.value);
+    seek.setAttribute('aria-valuetext',time(+seek.value));
+  }
+  async function wave(track,token){
+    if(track.peaks){draw();return}
+    try{
+      if(track.file.size>64*1024*1024||sound.duration>900)throw Error();
+      const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,12000);
+      const bytes=await track.file.arrayBuffer();
+      if(token!==revision)return;
+      const audio=await ctx.decodeAudioData(bytes);
+      if(token!==revision)return;
+      const peaks=Array(160).fill(0);
+      for(let c=0;c<audio.numberOfChannels;c++){
+        const data=audio.getChannelData(c);
+        for(let i=0;i<data.length;i++){
+          const j=Math.floor(i*160/data.length);
+          peaks[j]=Math.max(peaks[j],Math.abs(data[i]));
+        }
+      }
+      const scale=Math.max(.001,...peaks);
+      track.peaks=peaks.map(p=>Math.sqrt(p/scale));
+      draw();
+    }catch{if(token===revision)message('แสดงเฉพาะแถบเวลา ยังเลื่อนเพลงได้')}
+  }
+  function remember(){
+    if(sound?.readyState && current)write(current.id,sound.ended?0:sound.currentTime);
+  }
+  function refresh(){
+    cancelAnimationFrame(frame);
+    if(!sound)return;
+    const playing=!sound.paused&&!sound.ended;
+    if(toggle.textContent!==(playing?'Ⅱ':'▶'))toggle.textContent=playing?'Ⅱ':'▶';
+    toggle.setAttribute('aria-label',playing?'พักเพลง':'เล่น');
+    seek.value=sound.currentTime;draw();
+    const second=Math.floor(sound.currentTime);
+    if(second!==lastSave){lastSave=second;remember()}
+    if(playing)frame=requestAnimationFrame(refresh);
+  }
+  function pause(){
+    if(!sound)return;
+    sound.pause();remember();refresh();
+  }
+  function release(){
+    ++revision;pause();
+    if(sound){sound.removeAttribute('src');sound.load();URL.revokeObjectURL(url)}
+    sound=null;current=null;lastSave=-1;
+  }
+  function play(){
+    if(!sound||$('#studio').hidden||document.hidden)return;
+    silence();
+    const el=sound;
+    el.play().catch(e=>{if(sound===el&&e.name!=='AbortError')message('เล่นไม่ได้ ลองแตะเล่นอีกครั้งหรือตรวจไฟล์')});
+  }
+  function load(track,autoplay){
+    release();current=track;
+    const token=revision,el=sound=new Audio();
+    const position=Math.max(0,Number(read(track.id))||0);
+    write('last',track.id);
+    $('#song15').textContent=track.title;
+    $('#kind15').textContent=track.id==='demo'?'FRET ORIGINAL · 120 BPM':'ON DEVICE';
+    $('#duration15').textContent='–:––';seek.max=1;seek.value=0;
+    toggle.disabled=seek.disabled=true;message('');draw();
+    el.onloadedmetadata=()=>{
+      if(token!==revision)return;
+      if(!Number.isFinite(el.duration)||el.duration<=0){message('อ่านความยาวเพลงไม่ได้');return}
+      seek.max=el.duration;toggle.disabled=seek.disabled=false;
+      $('#duration15').textContent=time(el.duration);
+      if(position<el.duration)el.currentTime=position;
+      refresh();wave(track,token);
+    };
+    el.onerror=()=>{if(token===revision){toggle.disabled=seek.disabled=true;message('ไฟล์เสียหรืออุปกรณ์นี้ไม่รองรับรูปแบบเสียง')}};
+    el.onplay=el.onpause=el.onseeked=()=>{
+      if(token!==revision)return;
+      if(!el.paused&&(document.hidden||$('#studio').hidden))el.pause();
+      refresh();
+    };
+    el.onended=()=>{
+      if(token!==revision)return;
+      refresh();remember();
+      if($('#studio').hidden||document.hidden)return;
+      while(queue.length){
+        const next=tracks.get(queue.shift());
+        if(next){load(next,true);break}
+      }
+    };
+    el.preload='auto';el.src=url=URL.createObjectURL(track.file);
+    if(autoplay)play();
+  }
+  toggle.onclick=()=>sound?.paused?play():pause();
+  function move(seconds){
+    if(!sound||seek.disabled)return;
+    sound.currentTime=Math.min(sound.duration,Math.max(0,seconds));remember();refresh();
+  }
+  seek.oninput=()=>move(+seek.value);
+  $('#back15').onclick=()=>sound&&move(sound.currentTime-5);
+  $('#forward15').onclick=()=>sound&&move(sound.currentTime+5);
+  function button(text,action){
+    const b=document.createElement('button');b.textContent=text;b.onclick=action;return b;
+  }
+  function render(){
+    const rows=$('#rows15'),list=lists.get(select.value);
+    rows.replaceChildren();
+    $('#manage15').hidden=$('#remove15').hidden=!list;
+    $('#manage15').textContent=editing?'เสร็จสิ้น':'จัดการเพลงในเพลย์ลิสต์';
+    const visible=list&&!editing?list.ids.map(id=>tracks.get(id)).filter(Boolean):tracks.values();
+    for(const track of visible){
+      const included=list?.ids.includes(track.id);
+      if(list&&!editing&&!included)continue;
+      const row=document.createElement('div');row.className='row15';
+      row.append(button(track.title,()=>{
+        queue=list&&included?list.ids.slice(list.ids.indexOf(track.id)+1):[];
+        navigate('studio');load(track,true);
+      }));
+      if(list&&editing)row.append(button(included?'เอาออก':'＋ เพิ่ม',()=>{
+        if(included)list.ids=list.ids.filter(id=>id!==track.id);else list.ids.push(track.id);
+        save(list.id,list);render();
+      }));
+      else if(!list&&track.id!=='demo')row.append(button('ลบ',async()=>{
+        if(!confirm('ลบ '+track.title+' จากคลัง Fret และทุกเพลย์ลิสต์?'))return;
+        if(db&&!await store(track.id,null)){message('ลบไม่สำเร็จ');return}
+        tracks.delete(track.id);
+        for(const l of lists.values())if(l.ids.includes(track.id)){l.ids=l.ids.filter(id=>id!==track.id);save(l.id,l)}
+        if(current===track){queue=[];load(tracks.get('demo'),false)}
+        try{localStorage.removeItem(key+track.id)}catch{}
+        render();
+      }));
+      rows.append(row);
+    }
+    if(!rows.children.length)rows.textContent='ยังไม่มีเพลง แตะจัดการเพลงเพื่อเพิ่ม';
+  }
+  function options(id=''){
+    select.replaceChildren(new Option('ทุกเพลง',''),...[...lists.values()].map(l=>new Option(l.title,l.id)));
+    select.value=id;render();
+  }
+  select.onchange=()=>{editing=false;render()};
+  $('#manage15').onclick=async()=>{
+    if(!editing){editing=true;render();return}
+    const list=lists.get(select.value);
+    const controls=[$('#manage15'),$('#remove15'),$('#new15'),select,$('#rows15'),...imports];
+    controls.forEach(el=>el.inert=true);
+    $('#manage15').textContent='กำลังบันทึก…';
+    // Commit the final selection before showing the saved playlist.
+    await save(list.id,list);
+    controls.forEach(el=>el.inert=false);
+    editing=false;render();
+  };
+  $('#new15').onclick=()=>{
+    const title=prompt('ชื่อเพลย์ลิสต์')?.trim();
+    if(!title)return;
+    const list={title,id:uid(),ids:[]};
+    lists.set(list.id,list);save(list.id,list);editing=true;options(list.id);
+  };
+  $('#remove15').onclick=async()=>{
+    const id=select.value;
+    if(!id||!confirm('ลบเพลย์ลิสต์นี้และเก็บเพลงไว้ในคลัง?'))return;
+    if(db&&!await store(id,null)){message('ลบไม่สำเร็จ');return}
+    lists.delete(id);editing=false;options();
+  };
+  const imports=[...document.querySelectorAll('[data-import]')];
+  imports.forEach(b=>{b.disabled=true;b.onclick=()=>files.click()});
+  files.onchange=async()=>{
+    const batch=[...files.files];files.value='';
+    if(!batch.length)return;
+    imports.forEach(b=>b.disabled=true);
+    const token=revision;
+    let first,skipped=0;
+    for(const file of batch){
+      if(!file.size||!/[.](mp3|wav|m4a)$/i.test(file.name)){skipped++;continue}
+      const track={id:uid(),file,title:file.name.replace(/[.][^.]+$/,'')||file.name};
+      tracks.set(track.id,track);first??=track;
+      await save(track.id,track);
+    }
+    editing=false;options();
+    if(first&&revision===token&&!$('#studio').hidden){queue=[];load(first,false)}
+    message('นำเข้า '+(batch.length-skipped)+' เพลง'+(skipped?' · ข้าม '+skipped+' ไฟล์':''));
+    imports.forEach(b=>b.disabled=false);
+  };
+  tracks.set('demo',{id:'demo',title:'Mint Avenue',file:demo()});
+  async function init(){
+    try{
+      const rows=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('fret-studio',1);
+        req.onupgradeneeded=()=>req.result.createObjectStore('items');
+        req.onerror=req.onblocked=reject;
+        req.onsuccess=()=>{
+          db=req.result;
+          db.onversionchange=()=>{db.close();db=null};
+          const all=db.transaction('items').objectStore('items').getAll();
+          all.onsuccess=()=>resolve(all.result);all.onerror=reject;
+        };
+      });
+      for(const item of rows)(item.ids?lists:tracks).set(item.id,item);
+    }catch{warning='คลังใช้ได้เฉพาะครั้งนี้'}
+    options();imports.forEach(b=>b.disabled=false);
+    $('#new15').disabled=false;
+    if(!current)load(tracks.get(read('last'))||tracks.get('demo'),false);
+    message('');
+  }
+  $('#new15').disabled=true;init();
+  return {pause,show(page){if(page==='library')render()}};
+};
+
+</script>
+<script>
+'use strict';
 // A headstock diagram. Each string, post, nut slot and button uses the same index.
 globalThis.drawHead = function(keys,host,choose,stringWidths) {
   const n=keys.length, left=Math.ceil(n/2);
@@ -1416,10 +1734,12 @@ function playRef(b){
   });
 }
 const study=()=>keys.length?keys:[60,62,64,65,67,69,71,72];
+let player;
 function navigate(next){
   if(!['tuner','studio','library'].includes(next)||next===page)return;
   if(active||pending)stop();
   silence();
+  player?.pause();
   page=next;
   $('#page').value=page;
   for(const id of ['tuner','studio','library'])$('#'+id).hidden=id!==page;
@@ -1429,6 +1749,10 @@ function navigate(next){
     $('#tuningInfo').textContent=presets[mode][ids[mode]][0]+' · A4 = '+a+' Hz';
     $('#sequence').textContent=study().map(n=>name(n)).join('  ·  ');
   }
+  if(page!=='tuner' && globalThis.createStudio){
+    player??=globalThis.createStudio(navigate,silence);
+    player.show(page);
+  }
   window.scrollTo?.(0,0);
 }
 $('#page').onchange=e=>navigate(e.target.value);
@@ -1437,9 +1761,10 @@ $$('[data-go]').forEach(b=>b.onclick=()=>navigate(b.dataset.go));
 $('#playStudy').onclick=()=>{
   if(page!=='studio'||document.hidden)return;
   if(audio.output){silence();return}
+  player?.pause();
   return playNotes(study(),.8,()=>{$('#playStudy').textContent='หยุดเสียง'});
 };
-$('#openStudy').onclick=()=>{navigate('studio');return $('#playStudy').onclick()};
+$('#openStudy').onclick=()=>{navigate('studio');$('#ear15').open=true;$('#ear15').scrollIntoView?.();return $('#playStudy').onclick()};
 function calibrate(n){
   if(demo)stop();
   silence();a=clamp(n,415,466);
@@ -1471,7 +1796,7 @@ $('#tolerance').value=String(tolerance).replace(/^0\./,'.');
 $('#tolerance').onchange=e=>{tolerance=Number(e.target.value);save();show(nowReading)};
 $('#resetCal').onclick=()=>calibrate(440);
 $$('[data-test]').forEach(b=>b.onclick=()=>{$('#options').close();start(b.dataset.test)});
-function background(){silence();if(active||pending)stop('พักไมค์แล้ว · แตะเริ่มจูนอีกครั้ง')}
+function background(){player?.pause();silence();if(active||pending)stop('พักไมค์แล้ว · แตะเริ่มจูนอีกครั้ง')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)background()});
 window.addEventListener('pagehide',background);
 $('#notes').innerHTML=Array.from({length:12},(_,i)=>'<span>'+note(i)+'</span>').join('');
