@@ -2768,7 +2768,7 @@ let tolerance=[.5,1,2,3].includes(saved.tolerance)?saved.tolerance:1;
 let view=['strobe','history'].includes(saved.view)?saved.view:'dial';
 const save=()=>{try{localStorage.setItem(prefKey,JSON.stringify({mode:demo?.back?.mode??mode,ids,a,tolerance,view}))}catch{}};
 let keys=[],index=0,auto=true,active=false,pending=false,demo=null,run=0;
-let lastNote,nowReading=null,page='tuner',reason='',lastZone;
+let lastNote,nowReading=null,page=null,reason='',lastZone;
 
 const mic=new AudioInput(onFrame,code=>{stop();report(code)});
 const audio=new AudioSession(mic);
@@ -3137,7 +3137,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)background(
 window.addEventListener('pagehide',background);
 $('#notes').innerHTML=Array.from({length:12},(_,i)=>'<span>'+note(i)+'</span>').join('');
 buildDial();setView(view,false);setMode(mode);calibrate(a);
-navigate('studio');
+navigate('tuner');
 async function offline(){
   const status=$('#cacheMsg');
   if(true){status.textContent='ออฟไลน์ · เก็บโฟลเดอร์ isolation ไว้ข้าง index.html สำหรับแยกเบส';return}
