@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101113">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fret">
-<title>Fret 1.6 • จูนกีตาร์ เบส และอูคูเลเล่</title>
+<title>Fret 1.7 • จูนกีตาร์ เบส และอูคูเลเล่</title>
 
 
 
@@ -323,6 +323,22 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 #parts16:empty{display:none}
 #practice16 #info16{min-height:1.6em}
 @media(max-height:450px) and (orientation:landscape){#practice16{grid-column:1/-1}}
+#insight17{margin-top:12px;padding:15px;background:#191c1f;border:1px solid var(--line);border-radius:20px;min-width:0}
+#insight17 small{font-size:.9rem}
+#state17,#edit17 p,#beat17,#edit17 summary{font-size:.82rem;color:#b3bfc0;overflow-wrap:anywhere}
+#state17{max-width:65%;text-align:right}
+#stats17{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;color:#b3bfc0;font-size:.8rem;margin:12px 0}
+#stats17 b{display:block;color:var(--white);font-size:clamp(1.1rem,4.7vw,1.45rem);font-variant-numeric:tabular-nums}
+#stats17 #now17{color:var(--mint)}
+#chords17{display:flex;gap:6px;overflow:auto;scrollbar-width:thin;padding-bottom:4px}
+#chords17 button{flex:0 0 60px;flex-direction:column;gap:0;line-height:1.3;margin:0;border-radius:12px}
+#chords17 button span{font-size:.72rem;font-weight:400}
+#chords17 [aria-current=true]{background:var(--mint);color:#101714}
+#beat17 button{width:44px;font-size:1.45rem}
+#edit17 summary{padding:10px 0 2px;cursor:pointer}
+#edit17 p{margin-top:8px}
+#choices17 button{flex:1;padding:0 3px;font-size:.84rem;margin-top:8px}
+@media(max-height:450px) and (orientation:landscape){#insight17{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -431,6 +447,28 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
     </div>
     <p id="status15" role="status"></p>
   </article>
+  <section id="insight17" aria-label="วิเคราะห์เพลง">
+    <div class="bar15"><small>วิเคราะห์เพลง</small><span id="state17" role="status">รอเพลง</span></div>
+    <div id="stats17">
+      <div>BPM<b id="tempo17">—</b></div>
+      <div>คีย์<b id="key17">—</b></div>
+      <div>คอร์ด<b id="now17">—</b></div>
+      <div>ถัดไป<b id="next17">—</b></div>
+    </div>
+    <div id="chords17" aria-label="แตะคอร์ดเพื่อไปยังท่อนนั้น"></div>
+    <div class="bar15" id="beat17" hidden>
+      <button id="prev17" aria-label="จังหวะก่อนหน้า">‹</button>
+      <span id="beatText17"></span>
+      <button id="after17" aria-label="จังหวะถัดไป">›</button>
+    </div>
+    <details id="edit17"><summary>ปรับจังหวะและดูรายละเอียด</summary>
+      <p id="detail17"></p>
+      <div id="choices17" class="bar15"></div>
+      <p>ใช้ BPM สำหรับนับเข้า ปรับเองได้ในเมนูซ้อมด้านล่าง ตำแหน่งจังหวะบนคลื่นเสียงอิงผลวิเคราะห์เดิม</p>
+      <p>ระบบประมาณคอร์ดเมเจอร์และไมเนอร์ เครื่องหมาย — หมายถึงยังระบุไม่ได้</p>
+      <button id="retry17">วิเคราะห์ใหม่</button>
+    </details>
+  </section>
   <fieldset id="practice16" disabled>
     <div class="speed16"><label for="rate16">ความเร็ว</label><output id="percent16">100%</output><button id="normal16">คืนค่า</button></div>
     <input id="rate16" type="range" min="25" max="150" step="5" value="100" aria-label="ความเร็วเพลง">
@@ -1102,6 +1140,201 @@ class AudioSession {
 globalThis.AudioSession=AudioSession;
 </script>
 <script>
+// Input is 12 kHz mono. Keep the complete algorithm self-contained for the worker.
+function analyse17(x,progress=()=>{}){
+  const duration=x.length/12000, empty={bpm:null,beats:[],key:null,chords:[]};
+  if(duration<2)return empty;
+  const clip=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const vec=n=>new Float64Array(n);
+  function spectrum(n){
+    const re=vec(n),im=vec(n),win=vec(n),rev=vec(n),c=vec(n),s=vec(n),mag=vec(n/2);
+    for(let i=0;i<n;i++){
+      const angle=2*Math.PI*i/n;
+      c[i]=Math.cos(angle);s[i]=-Math.sin(angle);win[i]=.5-.5*c[i];
+      rev[i]=(rev[i>>1]>>1)|((i&1)*n/2);
+    }
+    return center=>{
+      im.fill(0);
+      for(let i=0;i<n;i++)re[rev[i]]=(x[center+i-n/2]||0)*win[i];
+      for(let half=1;half<n;half*=2){
+        const stride=n/(2*half);
+        for(let base=0;base<n;base+=2*half){
+          for(let i=base,k=0;i<base+half;i++,k+=stride){
+            const j=i+half,a=re[j]*c[k]-im[j]*s[k],b=re[j]*s[k]+im[j]*c[k];
+            re[j]=re[i]-a;im[j]=im[i]-b;re[i]+=a;im[i]+=b;
+          }
+        }
+      }
+      for(let i=0;i<n/2;i++)mag[i]=Math.sqrt(re[i]*re[i]+im[i]*im[i]);
+      return mag;
+    };
+  }
+  // Bass-weighted spectral flux at 10 ms, locally whitened to handle quiet sections.
+  function rhythm(){
+    const fft=spectrum(512),prev=vec(220),raw=vec(Math.ceil(x.length/120)),env=vec(raw.length);
+    const sums=vec(raw.length+1);
+    for(let i=0;i<raw.length;i++){
+      const m=fft(i*120);
+      for(let j=2;j<220;j++){
+        const v=Math.sqrt(m[j]);
+        raw[i]+=Math.max(0,v-prev[j])*(j<12?6:j<40?2:.32);prev[j]=v;
+      }
+      sums[i+1]=sums[i]+raw[i];
+      if(i%2000===0)progress(Math.round(36*i/raw.length));
+    }
+    let peaks=0,max=0;
+    for(let i=0;i<env.length;i++){
+      const l=Math.max(0,i-60),r=Math.min(env.length,i+61),mean=(sums[r]-sums[l])/(r-l);
+      env[i]=Math.min(12,Math.max(0,(raw[i]-1.3*mean)/(.28+mean)));
+      max=Math.max(max,env[i]);
+    }
+    const smooth=vec(env.length);
+    for(let i=0;i<env.length;i++){
+      smooth[i]=env[i]+.65*((env[i-1]||0)+(env[i+1]||0))+.22*((env[i-2]||0)+(env[i+2]||0));
+      if(env[i]>.25*max&&env[i]>(env[i-1]||0)&&env[i]>=(env[i+1]||0))peaks++;
+    }
+    if(peaks<5||max<.25)return {};
+    const ac=vec(420);
+    for(let d=14;d<ac.length;d++){
+      let a=0,b=0,v=0;
+      for(let i=d;i<smooth.length;i++){
+        const p=smooth[i],q=smooth[i-d];a+=p*p;b+=q*q;v+=p*q;
+      }
+      ac[d]=v/Math.sqrt(a*b+.0001)*Math.min(1,(smooth.length-d)/(d*2));
+    }
+    const corr=d=>ac[Math.floor(d)]*(1-d%1)+ac[Math.ceil(d)]*(d%1);
+    let period=0,best=0;
+    for(let k=300;k<=1000;k++){
+      const d=k/10;
+      const score=(corr(d)+.55*corr(2*d)+.32*corr(3*d)+.22*corr(4*d))*
+        Math.exp(-.28*Math.log(d/52)**2);
+      if(score>best){best=score;period=d}
+    }
+    if(best<.37||corr(period)<.14)return {};
+    // Prefer the faster pulse when the intermediate attacks are as strong
+    // and there is no competing subdivision.
+    if(period>=60&&corr(period/2)>.88*corr(period)&&corr(period/2)>.62&&corr(period/4)<.2)period/=2;
+    // Dynamic programming rewards onsets and penalizes sudden tempo deviations.
+    const score=vec(env.length),link=new Int32Array(env.length).fill(-1);
+    let end=0;
+    for(let i=0;i<score.length;i++){
+      let value=0;
+      for(let d=Math.round(period*.72);d<=period*1.3&&d<=i;d++){
+        const candidate=score[i-d]-max*19*Math.log(d/period)**2;
+        if(candidate>value){value=candidate;link[i]=i-d}
+      }
+      score[i]=value+smooth[i]-.085*max;
+      if(score[i]>score[end])end=i;
+    }
+    const beats=[];
+    for(let i=end;i>=0;i=link[i])beats.push(Math.min(duration,(i+1)/100));
+    beats.reverse();
+    if(beats.length<5)return {};
+    // Estimate average spacing from all beats to reduce endpoint quantization.
+    const mid=(beats.length-1)/2;
+    let xy=0,xx=0;
+    for(let i=0;i<beats.length;i++){xy+=(i-mid)*beats[i];xx+=(i-mid)**2}
+    const step=100*xy/xx;
+    const bpm=Math.round(60000/(Math.abs(step-period)<period*.045?step:period))/10;
+    return {beats,bpm,weak:best<.64||beats.length<duration*bpm/100};
+  }
+  const pulse=rhythm();
+  progress(38);
+  const names='C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' ');
+  const label=i=>names[i%12]+(i>=12?'m':'');
+  const fft=spectrum(4096),frames=[],all=vec(12);
+  let loudest=0;
+  // Interpolated spectral peaks mapped onto pitch classes, with modest bass weighting.
+  for(let t=0;t<x.length;t+=1200){
+    const m=fft(t),v=vec(12);
+    let peak=0;
+    for(let j=17;j<510;j++)peak=Math.max(peak,m[j]);
+    if(peak>.25)for(let j=17;j<510;j++){
+      if(m[j]<peak*.055||m[j]<=m[j-1]||m[j]<m[j+1])continue;
+      const offset=.5*(m[j-1]-m[j+1])/(m[j-1]-2*m[j]+m[j+1]);
+      const freq=(j+offset)*12000/4096,note=69+12*Math.log2(freq/440),pitch=Math.round(note);
+      const weight=(1-.85*Math.abs(note-pitch))*(freq<150?1.25:freq>800?.6:1);
+      v[pitch%12]+=weight*Math.pow(m[j]/peak,.72);
+    }
+    loudest=Math.max(loudest,peak);frames.push({v,peak});
+    if(frames.length%160===0)progress(38+Math.round(50*t/x.length));
+  }
+  const result={...empty,...pulse};
+  if(loudest<.25)return result;
+  const norm=v=>Math.sqrt(v.reduce((z,a)=>z+a*a,0));
+  const emissions=[],roots=vec(24);
+  for(let i=0;i<frames.length;i++){
+    const v=vec(12);
+    for(let j=Math.max(0,i-2);j<=Math.min(frames.length-1,i+2);j++){
+      const f=frames[j];
+      if(f.peak<loudest*.008)continue;
+      for(let k=0;k<12;k++)v[k]+=f.v[k]*(3-Math.abs(i-j));
+    }
+    const length=norm(v)||1;
+    for(let j=0;j<12;j++){v[j]/=length;all[j]+=v[j]}
+    const e=vec(25);
+    for(let k=0;k<24;k++){
+      const a=v[k%12],b=v[(k+(k<12?4:3))%12],c=v[(k+7)%12];
+      e[k]=(.62*a+.54*b+.56*c)+.12*Math.min(a,b,c);
+      if(Math.min(a,b,c)<.09)e[k]-=.18;
+    }
+    e[24]=frames[i].peak<loudest*.008?1.5:.695;
+    emissions.push(e);
+  }
+  // Viterbi path over 24 triads and an unknown state.
+  const back=[];let prev=vec(25);
+  for(const e of emissions){
+    const best=prev.indexOf(Math.max(...prev)),links=new Uint8Array(25);
+    for(let k=0;k<25;k++){
+      const cost=k===24||best===24?.32:.52;
+      links[k]=prev[k]>=prev[best]-cost?k:best;
+      e[k]+=Math.max(prev[k],prev[best]-cost);
+    }
+    back.push(links);prev=e;
+  }
+  const path=new Uint8Array(frames.length);
+  let state=prev.indexOf(Math.max(...prev));
+  for(let i=path.length-1;i>=0;i--){
+    path[i]=state;if(state!==24)roots[state]++;state=back[i][state];
+  }
+  // Bridge brief uncertain spans in arpeggios, but never bridge silence.
+  for(let i=0;i<path.length;){
+    if(path[i]!==24){i++;continue}
+    const start=i;
+    let audible=true;
+    while(i<path.length&&path[i]===24){
+      if(frames[i].peak<loudest*.008)audible=false;
+      i++;
+    }
+    if(!audible||i-start>8)continue;
+    for(let j=start;j<i;j++)path[j]=start>0&&(i===path.length||j<(start+i-1)/2)?path[start-1]:path[i]??24;
+  }
+  const chords=[];
+  for(let i=0;i<path.length;i++){
+    if(i&&path[i]===path[i-1])continue;
+    chords.push({t:i/10,name:path[i]===24?'—':label(path[i])});
+  }
+  if(roots.reduce((a,b)=>a+b,0)<frames.length*.15)return result;
+  result.chords=chords;
+  // Tonic and scale fit, supported by the duration of compatible triads.
+  const scores=[];
+  for(let k=0;k<24;k++){
+    const pattern=k<12?[5,-3,2,-3,3,2,-3,4,-3,2,-3,1]:[5,-3,2,3,-3,2,-3,4,2,-3,1,0];
+    let fit=0;
+    for(let j=0;j<12;j++)fit+=pattern[j]*all[(k+j)%12];
+    const rel=k<12?(k+9)%12+12:(k+3)%12;
+    const dom=(k+7)%12;
+    fit+=2.7*roots[k]+.6*roots[rel]+.8*roots[dom]+(path[0]===k?.21:0)*frames.length;
+    scores.push({k,fit});
+  }
+  scores.sort((a,b)=>b.fit-a.fit);
+  if(scores[0].fit>0&&roots.filter(v=>v>2).length>=2){
+    result.key=label(scores[0].k);
+    if(scores[0].fit-scores[1].fit<.42*frames.length)result.alternate=label(scores[1].k);
+  }
+  progress(100);
+  return result;
+}
 // Self-contained ALAC 16-bit decoder for unfragmented M4A. Runs in a worker.
 function decodeLossless(buffer){
   const data=new DataView(buffer),bytes=new Uint8Array(buffer);
@@ -1321,7 +1554,7 @@ globalThis.createStudio=function(navigate,silence){
       const row=document.createElement('div');
       row.append(button(p.name+' · '+stamp(p.a)+' – '+stamp(p.b)+' · '+p.speed+'%',()=>{
         pause();A=p.a;B=Math.min(sound.duration,p.b);loop=true;rounds=0;
-        bpm.value=p.bpm;count.checked=p.count;ramp.checked=p.ramp;every.value=p.every;
+        manualTempo=true;bpm.value=p.bpm;count.checked=p.count;ramp.checked=p.ramp;every.value=p.every;
         changeSpeed(p.speed);move(A);
       }),button('ลบ',()=>{
         if(!confirm('ลบท่อน '+p.name+'?'))return;
@@ -1411,6 +1644,131 @@ globalThis.createStudio=function(navigate,silence){
     if(B-A<.3){info.textContent='ท่อนสั้นเกินไป';return}
     loop=!loop;updatePractice();if(loop)move(A);else draw();
   };
+  const report17=$('#state17'),strip17=$('#chords17'),retry17=$('#retry17');
+  let worker17=null,analysis=null,lastChord=-2,lastBeat=-2,manualTempo=false,decoding=false;
+  const cacheKey=id=>'mir17.'+id;
+  const activeStudio=()=>!$('#studio').hidden&&!document.hidden;
+  function stop17(){
+    worker17?.terminate();worker17=null;
+    if(!analysis&&current)report17.textContent='พักการวิเคราะห์';
+  }
+  function indexAt(list,t,isChord=false){
+    let lo=0,hi=list.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if((isChord?list[mid].t:list[mid])<=t)lo=mid+1;else hi=mid;
+    }
+    return lo-1;
+  }
+  function follow17(t){
+    if(!analysis)return;
+    const {beats,chords}=analysis;
+    const i=indexAt(chords,t,true),j=indexAt(beats,t);
+    if(lastChord!==i){
+      strip17.children[lastChord]?.removeAttribute('aria-current');
+      lastChord=i;
+      $('#now17').textContent=chords[i]?.name||'—';
+      $('#next17').textContent=chords[i+1]?.name||'—';
+      const node=strip17.children[i];
+      if(node){
+        node.setAttribute('aria-current','true');
+        if(strip17.clientWidth)strip17.scrollLeft=node.offsetLeft-strip17.firstElementChild.offsetLeft-strip17.clientWidth*.28;
+      }
+    }
+    if(lastBeat!==j){
+      lastBeat=j;
+      $('#beatText17').textContent='จังหวะ '+(j+1)+' / '+beats.length;
+      $('#prev17').disabled=j<0;
+      $('#after17').disabled=j>=beats.length-1;
+    }
+  }
+  function jumpBeat(dir){
+    if(!analysis)return;
+    const beats=analysis.beats,t=positionNow();
+    const at=dir<0?Math.max(0,indexAt(beats,t-.025)):indexAt(beats,t+.005)+1;
+    if(beats[at]!=null)move(beats[at]);
+  }
+  $('#prev17').onclick=()=>jumpBeat(-1);
+  $('#after17').onclick=()=>jumpBeat(1);
+  bpm.oninput=()=>{manualTempo=true};
+  function display17(r,cached=false){
+    analysis=r;lastChord=lastBeat=-2;
+    strip17.replaceChildren();$('#choices17').replaceChildren();
+    $('#tempo17').textContent=r?.bpm||'—';
+    $('#key17').textContent=r?.key||'—';
+    $('#now17').textContent=$('#next17').textContent='—';
+    $('#beat17').hidden=!r?.beats.length;
+    $('#edit17').open=false;
+    $('#detail17').textContent='';
+    retry17.disabled=!r;
+    if(!r){report17.textContent='กำลังเตรียมเสียง';return}
+    report17.textContent=!r.bpm&&!r.key&&!r.chords.length?'ข้อมูลไม่พอ':r.weak?'จังหวะไม่ชัด':cached?'ค่าประมาณ · บันทึกไว้':'ค่าประมาณ';
+    $('#detail17').textContent=(r.alternate?'อีกคีย์ที่เป็นไปได้ '+r.alternate+' · ':'')+(r.bpm?'เลือก BPM สำหรับนับเข้า':'ไม่พบจังหวะที่สม่ำเสมอ');
+    if(r.bpm){
+      if(!manualTempo&&!lead)bpm.value=Math.round(r.bpm);
+      for(const factor of [.5,1,2]){
+        const n=Math.round(r.bpm*factor);
+        if(n<30||n>300)continue;
+        $('#choices17').append(button(n+' BPM',()=>{
+          manualTempo=true;bpm.value=n;bpm.onchange();
+          $('#detail17').textContent='นับเข้าที่ '+n+' BPM';
+        }));
+      }
+    }
+    const frag=document.createDocumentFragment();
+    for(const ch of r.chords){
+      const b=button(ch.name,()=>move(ch.t)),ts=document.createElement('span');
+      ts.textContent=stamp(ch.t);b.append(ts);frag.append(b);
+    }
+    strip17.append(frag);follow17(positionNow());draw();
+  }
+  function analyseAudio(track,buffer,token){
+    if(!activeStudio()||analysis||worker17||revision!==token)return;
+    let url17;
+    function fail(){
+      if(token!==revision)return;
+      stop17();report17.textContent='วิเคราะห์ไม่ได้';retry17.disabled=false;
+    }
+    try{
+      const src=analyse17.toString()+';onmessage=e=>postMessage(analyse17(e.data,v=>postMessage(v)))';
+      url17=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+      const w=worker17=new Worker(url17);
+      w.onerror=()=>{if(worker17===w)fail()};
+      w.onmessage=e=>{
+        if(worker17!==w||revision!==token)return;
+        if(typeof e.data==='number'){report17.textContent='วิเคราะห์ '+e.data+'%';return}
+        stop17();track.mir=e.data;
+        display17(e.data);
+        try{localStorage.setItem(key+cacheKey(track.id),JSON.stringify(e.data))}
+        catch{report17.textContent='ค่าประมาณ · เฉพาะครั้งนี้'}
+      };
+      const mono=buffer.getChannelData(0).slice();
+      for(let c=1;c<buffer.numberOfChannels;c++){
+        const data=buffer.getChannelData(c);
+        for(let j=0;j<mono.length;j++)mono[j]+=data[j];
+      }
+      if(buffer.numberOfChannels>1)for(let j=0;j<mono.length;j++)mono[j]/=buffer.numberOfChannels;
+      w.postMessage(mono,[mono.buffer]);
+    }catch{fail()}finally{if(url17)URL.revokeObjectURL(url17)}
+  }
+  function begin17(){
+    if(!current||!sound||seek.disabled||!activeStudio()||worker17||decoding)return;
+    if(!analysis){
+      try{
+        const data=current.mir||JSON.parse(read(cacheKey(current.id)));
+        if(data&&Array.isArray(data.beats)&&Array.isArray(data.chords))display17(data,true);
+      }catch{}
+    }
+    if(!current.peaks||!analysis)wave(current,revision);
+  }
+  retry17.onclick=()=>{
+    if(!current||worker17)return;
+    current.mir=null;
+    try{localStorage.removeItem(key+cacheKey(current.id))}catch{}
+    display17(null);if(!decoding)wave(current,revision);
+  };
+  document.addEventListener('visibilitychange',()=>document.hidden?stop17():begin17());
+  window.addEventListener('pageshow',begin17);
 
   function read(k){try{return localStorage.getItem(key+k)}catch{return null}}
   function write(k,v){try{localStorage.setItem(key+k,v)}catch{warning='เครื่องนี้จำตำแหน่งซ้อมไม่ได้'}}
@@ -1470,19 +1828,28 @@ globalThis.createStudio=function(navigate,silence){
       canvasCtx.fillStyle='#ffc474';
       for(const t of [A,B])canvasCtx.fillRect(Math.min(w-5,t*scale),0,5,h);
     }
+    if(analysis?.beats.length){
+      canvasCtx.fillStyle='#b7e9d4';const scale=w/(+seek.max);
+      let last=-10;
+      for(const beat of analysis.beats){
+        const at=beat*scale;
+        if(at-last>=5){canvasCtx.fillRect(at,0,2,11);last=at}
+      }
+    }
     canvasCtx.fillStyle='#fff';canvasCtx.fillRect((w-3)*p,0,3,h);
     $('#elapsed15').textContent=time(+seek.value);
     seek.setAttribute('aria-valuetext',time(+seek.value));
   }
   async function wave(track,token){
-    if(track.peaks){draw();return}
+    decoding=true;
     try{
-      if(track.file.size>64*1024*1024||sound.duration>900)throw Error();
+      if(track.file.size>64*1024*1024||sound.duration>900){report17.textContent='เกิน 64 MiB หรือ 15 นาที';return}
       const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,12000);
       const bytes=await track.file.arrayBuffer();
       if(token!==revision)return;
       const audio=await ctx.decodeAudioData(bytes);
       if(token!==revision)return;
+      analyseAudio(track,audio,token);
       const peaks=Array(160).fill(0);
       for(let c=0;c<audio.numberOfChannels;c++){
         const data=audio.getChannelData(c);
@@ -1494,7 +1861,8 @@ globalThis.createStudio=function(navigate,silence){
       const scale=Math.max(.001,...peaks);
       track.peaks=peaks.map(p=>Math.sqrt(p/scale));
       draw();
-    }catch{if(token===revision)message('แสดงเฉพาะแถบเวลา ยังเลื่อนเพลงได้')}
+    }catch{if(token===revision){message('แสดงเฉพาะแถบเวลา ยังเลื่อนเพลงได้');report17.textContent='อ่านเสียงไม่ได้';retry17.disabled=false}}
+    finally{if(token===revision)decoding=false}
   }
   function remember(){
     if(sound?.readyState && current)write(current.id,sound.ended?0:positionNow());
@@ -1510,6 +1878,7 @@ globalThis.createStudio=function(navigate,silence){
     if(toggle.textContent!==(playing?'Ⅱ':'▶'))toggle.textContent=playing?'Ⅱ':'▶';
     toggle.setAttribute('aria-label',playing?'พักเพลง':'เล่น');
     seek.value=positionNow();draw();
+    follow17(positionNow());
     const second=Math.floor(sound.currentTime);
     if(second!==lastSave){lastSave=second;remember()}
     if(playing)frame=requestAnimationFrame(refresh);
@@ -1520,7 +1889,7 @@ globalThis.createStudio=function(navigate,silence){
     sound.pause();remember();refresh();
   }
   function release(){
-    ++revision;pause();pendingSeek=null;
+    stop17();decoding=false;manualTempo=false;display17(null);++revision;pause();pendingSeek=null;
     if(sound){sound.removeAttribute('src');sound.load();URL.revokeObjectURL(url)}
     sound=null;current=null;lastSave=-1;
   }
@@ -1546,7 +1915,7 @@ globalThis.createStudio=function(navigate,silence){
       seek.max=el.duration;toggle.disabled=seek.disabled=false;
       $('#duration15').textContent=time(el.duration);
       if(position<el.duration)el.currentTime=position;
-      readyPractice();refresh();wave(track,token);
+      readyPractice();refresh();begin17();
     };
     el.onerror=async()=>{
       if(token!==revision)return;
@@ -1620,7 +1989,7 @@ globalThis.createStudio=function(navigate,silence){
         tracks.delete(track.id);
         for(const l of lists.values())if(l.ids.includes(track.id)){l.ids=l.ids.filter(id=>id!==track.id);save(l.id,l)}
         if(current===track){queue=[];load(tracks.get('demo'),false)}
-        try{localStorage.removeItem(key+track.id);localStorage.removeItem(key+'parts.'+track.id)}catch{}
+        try{localStorage.removeItem(key+cacheKey(track.id));localStorage.removeItem(key+track.id);localStorage.removeItem(key+'parts.'+track.id)}catch{}
         render();
       }));
       rows.append(row);
@@ -1701,7 +2070,7 @@ globalThis.createStudio=function(navigate,silence){
     message('');
   }
   $('#new15').disabled=true;init();
-  return {pause,show(page){if(page==='library')render()}};
+  return {pause,suspend:stop17,show(page){if(page==='library')render();else{lastChord=-2;begin17();if(analysis)follow17(positionNow())}}};
 };
 
 </script>
@@ -2115,6 +2484,7 @@ function navigate(next){
   if(active||pending)stop();
   silence();
   player?.pause();
+  player?.suspend();
   page=next;
   $('#page').value=page;
   for(const id of ['tuner','studio','library'])$('#'+id).hidden=id!==page;
