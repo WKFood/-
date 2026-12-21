@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101113">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fret">
-<title>Fret • จูนกีตาร์ เบส และอูคูเลเล่</title>
+<title>Fret 1.4.2 • จูนกีตาร์ เบส และอูคูเลเล่</title>
 
 
 
@@ -265,6 +265,20 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   #face{width:min(100%,40svh,395px)}
   #head{width:min(96%,31svh,340px)}
 }
+
+#switcher{position:relative;gap:7px}
+#switcher::after{content:"";width:7px;height:7px;border:solid var(--mint);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 3px 0 2px}
+#page{position:absolute;inset:0;width:100%;opacity:0}
+#switcher:focus-within{outline:2px solid var(--mint);outline-offset:4px;border-radius:6px}
+.practice{max-width:520px;margin:clamp(18px,6vh,70px) auto}
+.practice h2{font-size:2rem;letter-spacing:-1px;margin-bottom:20px}
+.practice article{background:#1b1e21;border:1px solid var(--line);border-radius:24px;padding:clamp(18px,5vw,32px)}
+.practice small{color:var(--mint);font-weight:650;letter-spacing:.09em}
+.practice h3{margin:14px 0 8px;font-size:1.35rem}
+.practice p{color:#b6bbc2;line-height:1.65}
+.practice button{width:100%;min-height:48px;border-radius:16px;font-weight:600;margin-top:12px;background:#25282c}
+.practice article button{color:#101714;background:var(--mint);margin-top:24px}
+#sequence{font-size:1.35rem;line-height:1.8;margin-top:20px;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -287,13 +301,13 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
 </svg>
 <div class="shell">
 <header>
-  <h1><svg class="icon mark"><use href="#i-mark"/></svg>Fret</h1>
+  <h1 id="switcher"><svg class="icon mark"><use href="#i-mark"/></svg>Fret<select id="page" aria-label="สลับหน้า"><option value="tuner">Tuner · จูนสาย</option><option value="studio">Studio · ฝึกซ้อม</option><option value="library">Library · คลังเสียง</option></select></h1>
   <div class="tools">
     <button id="settings" aria-label="ตั้งค่าและปรับความถี่ A4"><span id="calText">A4 · 440 Hz</span><svg class="icon"><use href="#i-settings"/></svg></button>
     <button id="help" class="iconButton" aria-label="วิธีใช้และติดตั้ง"><svg class="icon"><use href="#i-help"/></svg></button>
   </div>
 </header>
-<main>
+<main id="tuner">
   <nav id="modes" aria-label="เลือกเครื่องดนตรี">
     <div id="slider"></div>
     <button data-mode="guitar" aria-pressed="true"><svg class="icon"><use href="#i-guitar"/></svg>กีตาร์</button>
@@ -355,6 +369,22 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       <button id="listen"><svg class="icon"><use href="#i-mic"/></svg><span>เริ่มจูน</span></button>
     </div>
   </div>
+</main>
+<main class="practice" id="studio" hidden>
+  <h2>Studio</h2>
+  <article><small>EAR TRAINING</small><h3 id="exercise"></h3>
+    <p id="tuningInfo"></p><div id="sequence"></div>
+    <button id="playStudy">เล่นเสียงตัวอย่าง</button>
+  </article>
+  <button data-go="library">คลังเสียง</button><button data-go="tuner">กลับไปจูน</button>
+</main>
+<main class="practice" id="library" hidden>
+  <h2>Library</h2>
+  <article><small>FRET ORIGINAL · 01</small><h3>ฝึกฟังเสียงตามชุดสาย</h3>
+    <p>ฟังทีละโน้ตตามชุดสายที่เลือกใน Tuner หรือฟังสเกล C เมเจอร์ในโหมดโครมาติก</p>
+    <button id="openStudy">เล่นใน Studio</button>
+  </article>
+  <button data-go="tuner">กลับไปจูน</button>
 </main>
 </div>
 <dialog id="options">
@@ -934,6 +964,56 @@ globalThis.AudioInput=AudioInput;
 </script>
 <script>
 'use strict';
+// The input and output paths share one session. No DOM dependencies.
+class AudioSession {
+  constructor(input){
+    this.input=input;
+    this.output=null;
+    this.track=new Tuning.PitchTrack();
+  }
+  reset(hint){this.track.reset();this.input.reset(hint)}
+  measure(result,time,keys,a,lock){return this.track.update(result,time,keys,a,lock)}
+  stopOutput(){
+    clearTimeout(this.timer);
+    const ctx=this.output;
+    this.output=null;
+    if(ctx)ctx.close().catch(()=>{});
+  }
+  listen(frequency){
+    this.stopOutput();
+    return this.input.start(frequency);
+  }
+  async play(frequencies,step,onReady,onEnd,onError){
+    this.input.stop();
+    this.stopOutput();
+    let ctx;
+    try{
+      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      this.output=ctx;
+      await ctx.resume();
+      if(this.output!==ctx)return;
+      const start=ctx.currentTime;
+      frequencies.forEach((f,j)=>{
+        const t=start+j*step,amp=ctx.createGain();
+        amp.gain.setValueAtTime(0,t);
+        amp.gain.linearRampToValueAtTime(.19,t+.035);
+        amp.gain.exponentialRampToValueAtTime(.003,t+step-.05);
+        amp.connect(ctx.destination);
+        [1,.58,.32,.14,.06].forEach((v,i)=>{
+          const osc=ctx.createOscillator(),g=ctx.createGain();
+          osc.frequency.value=f*(i+1);g.gain.value=v;
+          osc.connect(g).connect(amp);osc.start(t);osc.stop(t+step);
+        });
+      });
+      onReady();
+      this.timer=setTimeout(()=>{if(this.output===ctx)onEnd()},frequencies.length*step*1000+20);
+    }catch{if(!ctx||this.output===ctx){this.stopOutput();onError()}}
+  }
+}
+globalThis.AudioSession=AudioSession;
+</script>
+<script>
+'use strict';
 // A headstock diagram. Each string, post, nut slot and button uses the same index.
 globalThis.drawHead = function(keys,host,choose,stringWidths) {
   const n=keys.length, left=Math.ceil(n/2);
@@ -1023,7 +1103,7 @@ globalThis.drawHead = function(keys,host,choose,stringWidths) {
 'use strict';
 (() => {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const {hz,name,octave,note,presets,clamp,PitchTrack}=Tuning;
+const {hz,name,octave,note,presets,clamp}=Tuning;
 const prefKey='fret.preferences.v1';
 let saved={};
 try {saved=JSON.parse(localStorage.getItem(prefKey))||{}} catch {}
@@ -1036,9 +1116,10 @@ let tolerance=[.5,1,2,3].includes(saved.tolerance)?saved.tolerance:1;
 let view=['strobe','history'].includes(saved.view)?saved.view:'dial';
 const save=()=>{try{localStorage.setItem(prefKey,JSON.stringify({mode:demo?.back?.mode??mode,ids,a,tolerance,view}))}catch{}};
 let keys=[],index=0,auto=true,active=false,pending=false,demo=null,run=0;
-let lastNote,nowReading=null,reference=null,refTimer,reason='',lastZone;
-const tracker=new PitchTrack();
+let lastNote,nowReading=null,page='tuner',reason='',lastZone;
+
 const mic=new AudioInput(onFrame,code=>{stop();report(code)});
+const audio=new AudioSession(mic);
 const signed=v=>Math.abs(v)<.05?'0.0':(v>0?'+':'−')+Math.abs(v).toFixed(1);
 const target=()=>keys[index]??69;
 const viewButtons=$$('#views button');
@@ -1194,9 +1275,9 @@ function setMode(next,remember=true){
   select.value=String(ids[mode]);renderPreset();if(remember)save();
 }
 function resetTrack(){
-  tracker.reset();nowReading=null;
+  nowReading=null;
   resetMeterViews();
-  mic.reset(auto?0:hz(target(),a));
+  audio.reset(auto?0:hz(target(),a));
   $('#auto').setAttribute('aria-checked',auto);
   show(null);
 }
@@ -1217,7 +1298,7 @@ function highlight(n){
 function onFrame(result){
   if(!active)return;
   const time=performance.now();
-  const reading=tracker.update(result,time,keys,a,auto?null:target());
+  const reading=audio.measure(result,time,keys,a,auto?null:target());
   updateMeterViews(reading,time);
   if(reading===nowReading)return;
   nowReading=reading;
@@ -1295,6 +1376,7 @@ function report(code){
   if(!$('#error').open)$('#error').showModal();
 }
 async function start(test){
+  if(page!=='tuner'||document.hidden)return;
   stop();silence();const token=++run;
   if(test){
     const back={mode,index,auto,id:ids[mode]};
@@ -1307,7 +1389,7 @@ async function start(test){
   }
   pending=true;resetTrack();setAction();
   try{
-    const ok=await mic.start(demo?hz(demo.note,a)*2**(demo.cents/1200):0);
+    const ok=await audio.listen(demo?hz(demo.note,a)*2**(demo.cents/1200):0);
     if(!ok||token!==run)return;
     pending=false;active=true;setAction();show(null);
     const s=mic.settings||{};
@@ -1317,30 +1399,47 @@ async function start(test){
   }catch(e){if(token!==run)return;stop();report(e.name==='Error'?e.message:e.name)}
 }
 function silence(){
-  clearTimeout(refTimer);
-  if(reference)reference.close().catch(()=>{});
-  reference=null;
+  audio.stopOutput();
+  $('#playStudy').textContent='เล่นเสียงตัวอย่าง';
   $$('.sound').forEach(b=>b.classList.remove('playing'));
   $('#refTone span').textContent='ฟังเสียง '+name(target());$('#refA span').textContent='ฟังเสียง A4';
 }
-async function playRef(b){
-  if(reference){silence();return}
+function playNotes(notes,step,ready){
   if(active||pending)stop();
-  const f=hz(target(),a);
-  try{
-    const ctx=reference=new (window.AudioContext||window.webkitAudioContext)();
-    await ctx.resume();if(reference!==ctx)return;
-    const t=ctx.currentTime,amp=ctx.createGain();
-    amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(.19,t+.035);
-    amp.gain.exponentialRampToValueAtTime(.003,t+2.35);amp.connect(ctx.destination);
-    [1,.58,.32,.14,.06].forEach((v,i)=>{
-      const osc=ctx.createOscillator(),g=ctx.createGain();osc.frequency.value=f*(i+1);
-      g.gain.value=v;osc.connect(g).connect(amp);osc.start(t);osc.stop(t+2.4);
-    });
-    b.classList.add('playing');b.querySelector('span').textContent='หยุดเสียง '+name(target());
-    refTimer=setTimeout(silence,2420);
-  }catch{silence();report('noAudio')}
+  return audio.play(notes.map(n=>hz(n,a)),step,ready,silence,()=>{silence();report('noAudio')});
 }
+function playRef(b){
+  if(page!=='tuner'||document.hidden)return;
+  if(audio.output){silence();return}
+  return playNotes([target()],2.4,()=>{
+    b.classList.add('playing');b.querySelector('span').textContent='หยุดเสียง '+name(target());
+  });
+}
+const study=()=>keys.length?keys:[60,62,64,65,67,69,71,72];
+function navigate(next){
+  if(!['tuner','studio','library'].includes(next)||next===page)return;
+  if(active||pending)stop();
+  silence();
+  page=next;
+  $('#page').value=page;
+  for(const id of ['tuner','studio','library'])$('#'+id).hidden=id!==page;
+  $('.tools').hidden=page!=='tuner';
+  if(page==='studio'){
+    $('#exercise').textContent=keys.length?'ฝึกฟังเสียงสายเปิด':'สเกล C เมเจอร์';
+    $('#tuningInfo').textContent=presets[mode][ids[mode]][0]+' · A4 = '+a+' Hz';
+    $('#sequence').textContent=study().map(n=>name(n)).join('  ·  ');
+  }
+  window.scrollTo?.(0,0);
+}
+$('#page').onchange=e=>navigate(e.target.value);
+window.addEventListener('pageshow',()=>{$('#page').value=page});
+$$('[data-go]').forEach(b=>b.onclick=()=>navigate(b.dataset.go));
+$('#playStudy').onclick=()=>{
+  if(page!=='studio'||document.hidden)return;
+  if(audio.output){silence();return}
+  return playNotes(study(),.8,()=>{$('#playStudy').textContent='หยุดเสียง'});
+};
+$('#openStudy').onclick=()=>{navigate('studio');return $('#playStudy').onclick()};
 function calibrate(n){
   if(demo)stop();
   silence();a=clamp(n,415,466);
