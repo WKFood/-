@@ -1,0 +1,26 @@
+Fret offline bass separation
+
+The four model files contain unmodified FP16 ONNX graphs encoded as
+Base64 for loading from a local file. Source and inference contract
+https://huggingface.co/Best-Practice/spleeter-4stems-onnx/tree/486643021f18a4d057d282fff1d11b89a30e9887
+Files bass.fp16.onnx, drums.fp16.onnx, vocals.fp16.onnx, other.fp16.onnx
+License Apache-2.0 (APACHE-LICENSE.txt).
+
+Weights from Deezer's Spleeter 4stems, MIT (SPLEETER-LICENSE.txt).
+Romain Hennequin, Anis Khlif, Felix Voituret, Manuel Moussallam (2020).
+Spleeter, Journal of Open Source Software 5(50), 2154.
+https://doi.org/10.21105/joss.02154
+
+The ONNX exporter derives from sherpa-onnx (Xiaomi, Fangjun Kuang),
+Apache-2.0. The upstream port parameterized the U-Net activation functions
+to use ELU for these four-stem models.
+https://github.com/k2-fsa/sherpa-onnx
+
+runtime.js packages the following ONNX Runtime Web 1.22.0 distribution
+files as strings and Base64 for local worker use.
+ort.wasm.min.js
+ort-wasm-simd-threaded.mjs
+ort-wasm-simd-threaded.wasm
+https://github.com/microsoft/onnxruntime/tree/v1.22.0
+Copyright Microsoft Corporation, MIT (ONNX-LICENSE.txt).
+Third-party notices are included in ONNX-NOTICES.txt.
