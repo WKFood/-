@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101113">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fret">
-<title>Fret 1.5 • จูนกีตาร์ เบส และอูคูเลเล่</title>
+<title>Fret 1.6 • จูนกีตาร์ เบส และอูคูเลเล่</title>
 
 
 
@@ -437,7 +437,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   <button data-go="tuner">กลับไปจูน</button>
 </main>
 </div>
-<input id="files15" hidden type="file" multiple accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4">
+<input id="files15" hidden type="file" multiple accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4,audio/x-m4a,audio/m4a">
 <dialog id="options">
   <div class="title"><h2>ตั้งค่า</h2><button class="iconButton close" aria-label="ปิด"><svg class="icon"><use href="#i-close"/></svg></button></div>
   <section><label for="calibration">ความถี่อ้างอิง A4</label>
@@ -1064,6 +1064,165 @@ class AudioSession {
 globalThis.AudioSession=AudioSession;
 </script>
 <script>
+// Self-contained ALAC 16-bit decoder for unfragmented M4A. Runs in a worker.
+function decodeLossless(buffer){
+  const data=new DataView(buffer),bytes=new Uint8Array(buffer);
+  const check=v=>{if(!v)throw Error('Unsupported or damaged ALAC')};
+  const word=i=>data.getUint32(i);
+  function* boxes(i,end){
+    while(i+8<=end){
+      const size=word(i)||end-i,header=size===1?16:8;
+      const next=i+(size===1?Number(data.getBigUint64(i+8)):size);
+      check(next>=i+header&&next<=end);
+      yield {id:String.fromCharCode(...bytes.subarray(i+4,i+8)),a:i+header,b:next};
+      i=next;
+    }
+  }
+  const child=(box,id,skip=0)=>{
+    if(box)for(const x of boxes(box.a+skip,box.b))if(x.id===id)return x;
+  };
+  const moov=child({a:0,b:buffer.byteLength},'moov');
+  if(!moov)return null;
+  let table,config;
+  for(const track of boxes(moov.a,moov.b)){
+    if(track.id!=='trak')continue;
+    table=child(child(child(track,'mdia'),'minf'),'stbl');
+    const entry=child(child(table,'stsd'),'alac',8);
+    if(entry){
+      const ext=child(entry,'alac',28+([0,16,36][data.getUint16(entry.a+8)]||0));
+      check(ext&&ext.b-ext.a>=28);config=ext.a+4;break;
+    }
+  }
+  if(!config)return null;
+  const block=word(config),channels=bytes[config+9],rate=word(config+20);
+  const mult=bytes[config+6],initial=bytes[config+7],limit=bytes[config+8];
+  check(bytes[config+5]===16&&channels>=1&&channels<=2&&rate>=8000&&rate<=192000);
+  check(block>=16&&block<=65536&&limit>0&&limit<=16);
+  const sizes=child(table,'stsz'),map=child(table,'stsc'),offsets=child(table,'stco')||child(table,'co64');
+  const count=word(sizes.a+8),fixed=word(sizes.a+4),chunks=word(offsets.a+4);
+  const width=offsets.id==='co64'?8:4,groups=word(map.a+4);
+  check(count>0&&count*block*channels*2<=134217728&&chunks<=count&&groups>0);
+  check(offsets.a+8+chunks*width<=offsets.b&&map.a+8+groups*12<=map.b);
+  check(fixed||sizes.a+12+count*4<=sizes.b);
+  const out=new ArrayBuffer(44+count*block*channels*2),pcm=new Int16Array(out,44);
+  let cursor=0,frame=0,group=0,bit=0,end=0;
+  function read(n){
+    let value=0;
+    check(bit+n<=end);
+    while(n>0){
+      const take=Math.min(n,8-(bit&7));
+      value=(value<<take)|((bytes[bit>>>3]>> (8-(bit&7)-take))&((1<<take)-1));
+      n-=take;bit+=take;
+    }
+    return value>>>0;
+  }
+  function scalar(k,bits){
+    let q=0;
+    while(q<9&&read(1))q++;
+    if(q===9)return read(bits);
+    if(k<=1)return q;
+    const extra=read(k);
+    if(extra<2)bit--;
+    return q*((1<<k)-1)+Math.max(0,extra-1);
+  }
+  function channel(n,bits,{coef,shift,factor,type}){
+    let history=initial,bias=0;
+    const a=new Int32Array(n);
+    for(let i=0;i<n;i++){
+      const k=Math.min(limit,31-Math.clz32((history>>>9)+3));
+      const v=scalar(k,bits)+bias;
+      a[i]=(v>>>1)^-(v&1);bias=0;
+      history=v>65535?65535:history+v*factor-((history*factor)>>>9);
+      if(history<128&&i+1<n){
+        const zeros=scalar(Math.min(limit,Math.clz32(history)-24+((history+16)>>>6)),16);
+        check(i+zeros<n);i+=zeros;bias=zeros<65535?1:0;history=0;
+      }
+    }
+    const order=coef.length,pad=32-bits;
+    const wrap=x=>(x<<pad)>>pad;
+    function integrate(to){for(let i=1;i<to;i++)a[i]=wrap(a[i]+a[i-1])}
+    if(type===15)integrate(n);
+    if(order===31){integrate(n);return a}
+    if(!order)return a;
+    check(shift>0);
+    integrate(Math.min(order+1,n));
+    for(let i=order+1;i<n;i++){
+      const base=a[i-order-1];
+      let sum=1<<(shift-1),error=a[i];
+      for(let j=0;j<order;j++)sum+=(a[i-1-j]-base)*coef[j];
+      a[i]=wrap(base+(sum>>shift)+error);
+      const direction=Math.sign(error);
+      for(let j=order-1;j>=0&&error*direction>0;j--){
+        const delta=base-a[i-1-j],change=Math.sign(delta)*direction;
+        coef[j]-=change;
+        error-=((delta*change)>>shift)*(order-j);
+      }
+    }
+    return a;
+  }
+  for(let chunk=1;chunk<=chunks;chunk++){
+    if(group+1<groups&&word(map.a+8+(group+1)*12)===chunk)group++;
+    const amount=word(map.a+12+group*12),offset=offsets.a+8+(chunk-1)*width;
+    let pos=width===4?word(offset):Number(data.getBigUint64(offset));
+    check(amount>0&&frame+amount<=count);
+    for(let j=0;j<amount;j++,frame++){
+      const size=fixed||word(sizes.a+12+frame*4);
+      bit=pos*8;pos+=size;end=pos*8;check(pos<=bytes.length&&read(3)+1===channels);
+      read(16);
+      const partial=read(1),low=read(2),raw=read(1),n=partial?read(32):block;
+      check(n>0&&n<=block&&low===0);
+      if(raw){for(let i=0;i<n*channels;i++)pcm[cursor++]=read(16);continue}
+      const mixShift=read(8),weight=read(8);
+      check(!weight||mixShift<=31);
+      const params=Array.from({length:channels},()=>{
+        const type=read(4),shift=read(4),factor=(read(3)*mult)>>2,order=read(5);
+        check(type===0||type===15);
+        return {type,shift,factor,coef:Int16Array.from({length:order},()=>read(16))};
+      });
+      const [l,r]=params.map(p=>channel(n,15+channels,p));
+      for(let i=0;i<n;i++){
+        if(!r)pcm[cursor++]=l[i];
+        else if(weight){
+          const right=l[i]-((r[i]*weight)>>mixShift);
+          pcm[cursor++]=right+r[i];pcm[cursor++]=right;
+        }else{pcm[cursor++]=l[i];pcm[cursor++]=r[i]}
+      }
+    }
+  }
+  check(frame===count);
+  const d=new DataView(out),size=cursor*2;
+  const tag=(i,s)=>[...s].forEach((c,j)=>d.setUint8(i+j,c.charCodeAt(0)));
+  tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
+  for(const [i,v] of [[4,size+36],[16,16],[24,rate],[28,rate*channels*2],[40,size]])d.setUint32(i,v,true);
+  for(const [i,v] of [[20,1],[22,channels],[32,channels*2],[34,16]])d.setUint16(i,v,true);
+  return {out,length:size+44};
+}
+// Convert ALAC once on this device. AAC stays in the browser's native player.
+async function prepareAudio(file){
+  if(!/\.m4a$/i.test(file.name||'')&&!/mp4|m4a/i.test(file.type))return file;
+  if(file.size>128*1024*1024)return file;
+  const input=await file.arrayBuffer();
+  let worker,url;
+  try{
+    const code=decodeLossless.toString()+';onmessage=e=>{try{const r=decodeLossless(e.data);postMessage(r,r?[r.out]:[])}catch{postMessage(null)}}';
+    url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+    worker=new Worker(url);
+    const result=await new Promise(resolve=>{
+      const timer=setTimeout(()=>resolve(null),60000);
+      const done=v=>{clearTimeout(timer);resolve(v)};
+      worker.onmessage=e=>done(e.data);
+      worker.onerror=()=>done(null);
+      worker.postMessage(input,[input]);
+    });
+    if(result)return new Blob([new Uint8Array(result.out,0,result.length)],{type:'audio/wav'});
+  }catch{
+    // Native playback remains available when blob workers are blocked.
+  }finally{
+    worker?.terminate();
+    if(url)URL.revokeObjectURL(url);
+  }
+  return file;
+}
 'use strict';
 globalThis.createStudio=function(navigate,silence){
   const $=s=>document.querySelector(s), seek=$('#wave15 input'), canvas=$('#wave15 canvas');
@@ -1186,7 +1345,7 @@ globalThis.createStudio=function(navigate,silence){
     const position=Math.max(0,Number(read(track.id))||0);
     write('last',track.id);
     $('#song15').textContent=track.title;
-    $('#kind15').textContent=track.id==='demo'?'FRET ORIGINAL · 120 BPM':'ON DEVICE';
+    $('#kind15').textContent=track.id==='demo'?'FRET ORIGINAL · 120 BPM':track.lossless?'APPLE LOSSLESS · PCM':'ON DEVICE';
     $('#duration15').textContent='–:––';seek.max=1;seek.value=0;
     toggle.disabled=seek.disabled=true;message('');draw();
     el.onloadedmetadata=()=>{
@@ -1197,7 +1356,20 @@ globalThis.createStudio=function(navigate,silence){
       if(position<el.duration)el.currentTime=position;
       refresh();wave(track,token);
     };
-    el.onerror=()=>{if(token===revision){toggle.disabled=seek.disabled=true;message('ไฟล์เสียหรืออุปกรณ์นี้ไม่รองรับรูปแบบเสียง')}};
+    el.onerror=async()=>{
+      if(token!==revision)return;
+      toggle.disabled=seek.disabled=true;
+      if(!track.lossless&&/\.m4a$/i.test(track.file.name||'')){
+        message('กำลังตรวจรูปแบบ M4A…');
+        const converted=await prepareAudio(track.file).catch(()=>track.file);
+        if(token!==revision)return;
+        if(converted!==track.file){
+          track.file=converted;track.lossless=true;
+          save(track.id,track);load(track,false);return;
+        }
+      }
+      message('เล่นไฟล์นี้ไม่ได้ ลองใช้ WAV หรือ M4A แบบ AAC หรือ ALAC 16 บิต');
+    };
     el.onplay=el.onpause=el.onseeked=()=>{
       if(token!==revision)return;
       if(!el.paused&&(document.hidden||$('#studio').hidden))el.pause();
@@ -1296,12 +1468,17 @@ globalThis.createStudio=function(navigate,silence){
     for(const file of batch){
       if(!file.size||!/[.](mp3|wav|m4a)$/i.test(file.name)){skipped++;continue}
       const track={id:uid(),file,title:file.name.replace(/[.][^.]+$/,'')||file.name};
+      if(/\.m4a$/i.test(file.name)){
+        message('กำลังเตรียม M4A ในเครื่อง…');
+        track.file=await prepareAudio(file).catch(()=>file);
+        track.lossless=track.file!==file;
+      }
       tracks.set(track.id,track);first??=track;
       await save(track.id,track);
     }
     editing=false;options();
     if(first&&revision===token&&!$('#studio').hidden){queue=[];load(first,false)}
-    message('นำเข้า '+(batch.length-skipped)+' เพลง'+(skipped?' · ข้าม '+skipped+' ไฟล์':''));
+    message('เพิ่มลงคลัง '+(batch.length-skipped)+' เพลง'+(skipped?' · ข้าม '+skipped+' ไฟล์':''));
     imports.forEach(b=>b.disabled=false);
   };
   tracks.set('demo',{id:'demo',title:'Mint Avenue',file:demo()});
