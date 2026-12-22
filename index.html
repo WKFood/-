@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101113">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fret">
-<title>Fret 2.0 • Bass Tab Studio</title>
+<title>Fret 2.0.1 • Bass Tab Studio</title>
 
 
 
@@ -476,6 +476,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
       <button data-mix="backing" aria-pressed="false" disabled>ลดเบส</button>
       <button data-mix="bass" aria-pressed="false" disabled>เบสเดี่ยว</button>
     </div>
+    <label id="quickMix"><input type="checkbox" id="instant19"> กรองสด · ใช้หน่วยความจำน้อย</label>
     <p id="status19" role="status"></p>
     <p id="bassNote19" hidden></p>
     <p id="status15" role="status"></p>
@@ -557,7 +558,7 @@ input[type=range]{margin:8px 0;width:100%;accent-color:var(--mint);height:26px}
   <button data-go="tuner">กลับไปจูน</button>
 </main>
 </div>
-<input id="files15" hidden type="file" multiple accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4,audio/x-m4a,audio/m4a">
+<input id="files15" hidden type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.webm,.aiff">
 <dialog id="options">
   <div class="title"><h2>ตั้งค่า</h2><button class="iconButton close" aria-label="ปิด"><svg class="icon"><use href="#i-close"/></svg></button></div>
   <section><label for="calibration">ความถี่อ้างอิง A4</label>
@@ -2171,7 +2172,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
   async function wave(track,token){
     decoding=true;
     try{
-      if(track.file.size>64*1024*1024||sound.duration>900){report17.textContent='เกิน 64 MiB หรือ 15 นาที';return}
+      if(streamOnly()){report17.textContent='เพลงขนาดใหญ่ · ใช้โหมดกรองสด';return}
       const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,12000);
       const bytes=await track.file.arrayBuffer();
       if(token!==revision)return;
@@ -2196,6 +2197,71 @@ globalThis.createStudio=function(navigate,silence,getTuning){
     if(sound?.readyState && current)write(current.id,sound.ended?0:positionNow());
   }
   const mixButtons=$('#mix19').querySelectorAll('button'),mixStatus=$('#status19');
+  const instant=$('#instant19');
+  const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
+    navigator.maxTouchPoints>1||navigator.deviceMemory<=4;
+  let filterGraph=null,filterMode='original';
+  function streamOnly(){
+    return sound.duration>(mobile?420:900)||current.file.size>(mobile?100:320)*1024*1024;
+  }
+  function resumeFilters(){
+    const ctx=filterGraph?.ctx;
+    if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{
+      if(filterGraph?.ctx===ctx)mixStatus.textContent='แตะเล่นอีกครั้งเพื่อเปิดเสียง';
+    });
+  }
+  function filterMix(mode){
+    if(!filterGraph&&mode!=='original'){
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();
+      try{
+        const paths={};
+        for(const name of ['original','bass','backing']){
+          const gain=ctx.createGain();
+          gain.gain.value=name==='original'?1:0;
+          gain.connect(ctx.destination);
+          let input=gain;
+          // Fourth-order Butterworth bands keep the original playback clock.
+          if(name!=='original')for(const q of [.541196,1.306563]){
+            const filter=ctx.createBiquadFilter();
+            filter.type=name==='bass'?'lowpass':'highpass';
+            filter.frequency.value=name==='bass'?220:165;
+            filter.Q.value=20*Math.log10(q);
+            filter.connect(input);input=filter;
+          }
+          paths[name]={input,gain};
+        }
+        const source=ctx.createMediaElementSource(sound);
+        for(const path of Object.values(paths))source.connect(path.input);
+        filterGraph={ctx,paths};
+      }catch(error){ctx.close();throw error}
+    }
+    if(filterGraph){
+      resumeFilters();
+      const {ctx,paths}=filterGraph;
+      for(const [name,path] of Object.entries(paths)){
+        path.gain.gain.setTargetAtTime(name===mode?1:0,ctx.currentTime,.009);
+      }
+    }
+    filterMode=mode;
+    updateMixButtons();
+    mixStatus.textContent=mode==='original'?'':'กรองสดตามย่านความถี่ · อาจได้ยินกลองและเสียงทุ้มอื่นด้วย';
+  }
+  function useFilter(mode){
+    instant.checked=true;
+    try{
+      filterMix(mode);
+      if(practiceRequested&&activeStudio())practiceStart();
+    }catch{
+      mixStatus.textContent='เบราว์เซอร์นี้ใช้การกรองสดไม่ได้ ลองเปิดใน Safari หรือ Chrome';
+    }
+    practiceRequested=false;
+  }
+  instant.onchange=()=>{
+    practiceRequested=false;
+    cancelMix();
+    if(mixMode!=='original')switchMix('original');
+    filterMix('original');
+  };
   const bassNote=$('#bassNote19');
   const score=$('#score20'),strings20=$('#strings20'),oneTap=$('#oneTap');
   const bassPresets=Tuning.presets.bass;
@@ -2203,7 +2269,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
   let tab=[],strings=[],scale=100,cursor=0,practiceRequested=false,upgradeWorker;
   async function upgradeNotes(track,token){
     const stems=track.stems191;
-    if(!stems||stems.notes.levels)return;
+    if(!stems||track.id==='demo'||stems.notes.version===2)return;
     try{
       const wav=await stems.bass.arrayBuffer();
       if(token!==revision||stems!==track.stems191)return;
@@ -2313,7 +2379,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
   };
   oneTap.onclick=()=>{
     if(mixJob){prepareMix('original');return}
-    if(lead||mixMode==='backing'&&!sound.paused){pause();return}
+    if(lead||(mixMode==='backing'||filterMode==='backing')&&!sound.paused){pause();return}
     practiceRequested=true;
     if(mixMode==='backing'){practiceRequested=false;practiceStart()}
     else prepareMix('backing');
@@ -2327,11 +2393,12 @@ globalThis.createStudio=function(navigate,silence,getTuning){
     if(bassNote.textContent!==value)bassNote.textContent=value;
   }
   function updateMixButtons(){
+    instant.disabled=seek.disabled;
     oneTap.disabled=seek.disabled;
     oneTap.textContent=mixJob?'ยกเลิกการแกะ':'ซ้อมเบส';
     for(const button of mixButtons){
       button.disabled=seek.disabled;
-      button.setAttribute('aria-pressed',String(button.dataset.mix===mixMode));
+      button.setAttribute('aria-pressed',String(button.dataset.mix===(filterMode==='original'?mixMode:filterMode)));
     }
   }
   function cancelMix(){
@@ -2345,6 +2412,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
   }
   function switchMix(mode){
     mixStatus.textContent=mode==='original'?'':'เสียงเบสโดยประมาณ อาจมีเสียงเครื่องดนตรีอื่นปน';
+    if(mode!=='original'&&current.stems191?.repaired)mixStatus.textContent+=' · บางช่วงใช้ตัวกรองความถี่ช่วย';
     if(mode===mixMode)return;
     const playing=!sound.paused&&!sound.ended;
     switchAt=switchAt??positionNow();
@@ -2363,6 +2431,10 @@ globalThis.createStudio=function(navigate,silence,getTuning){
   }
   async function prepareMix(mode){
     if(seek.disabled)return;
+    if(instant.checked){
+      useFilter(mode);
+      return;
+    }
     if(mode==='original'){
       practiceRequested=false;
       cancelMix();
@@ -2374,28 +2446,27 @@ globalThis.createStudio=function(navigate,silence,getTuning){
       return;
     }
     if(mixJob){mixJob.mode=mode;return}
-    if(current.file.size>64*1024*1024||sound.duration>900){
-      practiceRequested=false;
-      mixStatus.textContent='แยกเบสได้สำหรับไฟล์ไม่เกิน 64 MiB และ 15 นาที';
+    if(streamOnly()){
+      useFilter(mode);
       return;
     }
     const track=current;
-    const job=mixJob={mode};
+    const job=mixJob={mode,compact:mobile||sound.duration>420};
     job.preview=notes=>{job.notes=notes;buildTab()};
     updateMixButtons();
     job.fail=error=>{
       if(mixJob!==job)return;
       console.error(error);
-      practiceRequested=false;
       cancelMix();
-      mixStatus.textContent='แยกเบสไม่ได้ ตรวจโฟลเดอร์ isolation และหน่วยความจำ แล้วลองอีกครั้ง';
+      useFilter(job.mode);
+      if(filterMode===job.mode)mixStatus.textContent='AI ไม่พร้อม · ใช้การกรองสดตามย่านความถี่แทน';
     };
     job.progress=percent=>{
       const target=job.mode==='bass'?'เบสเดี่ยว':'ลดเบส';
       mixStatus.textContent='กำลังแยกเสียง · '+target+' '+percent+'% · กดต้นฉบับเพื่อยกเลิก';
     };
-    job.finish=({bass,backing,notes})=>{
-      const result={notes,bass:new Blob([bass],{type:'audio/wav'}),backing:new Blob([backing],{type:'audio/wav'})};
+    job.finish=({bass,backing,notes,repaired})=>{
+      const result={notes,repaired,bass:new Blob([bass],{type:'audio/wav'}),backing:new Blob([backing],{type:'audio/wav'})};
       job.notes=null;
       cancelMix();
       track.stems191=result;
@@ -2408,15 +2479,23 @@ globalThis.createStudio=function(navigate,silence,getTuning){
         });
       }
     };
-    mixStatus.textContent='กำลังโหลดโมเดลในเครื่อง · กดต้นฉบับเพื่อยกเลิก';
+    mixStatus.textContent=job.compact?'กำลังโหลด AI แบบประหยัดหน่วยความจำ':'กำลังโหลดโมเดลในเครื่อง · กดต้นฉบับเพื่อยกเลิก';
     try{
       const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,44100);
       const bytes=await track.file.arrayBuffer();
       if(mixJob!==job)return;
       const buffer=await ctx.decodeAudioData(bytes);
       if(mixJob!==job)return;
-      if(buffer.numberOfChannels>2||buffer.duration>901)throw Error('Unsupported audio');
-      const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i).slice());
+      if(buffer.duration>901)throw Error('Unsupported duration');
+      const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i).slice());
+      if(buffer.numberOfChannels>2){
+        const stereo=new OfflineAudioContext(2,buffer.length,44100);
+        const source=stereo.createBufferSource();
+        source.buffer=buffer;source.connect(stereo.destination);source.start();
+        const mix=await stereo.startRendering();
+        if(mixJob!==job)return;
+        channels.forEach((data,i)=>mix.copyFromChannel(data,i));
+      }
       await startSeparation(job,channels);
     }catch(error){job.fail(error)}
   }
@@ -2425,7 +2504,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
     cancelAnimationFrame(frame);
     if(!sound||switchAt!==null)return;
     const playing=!sound.paused&&!sound.ended;
-    if(!mixJob)oneTap.textContent=lead||playing&&mixMode==='backing'?'พักซ้อม':'ซ้อมเบส';
+    if(!mixJob)oneTap.textContent=lead||playing&&(mixMode==='backing'||filterMode==='backing')?'พักซ้อม':'ซ้อมเบส';
     if(lead){
       toggle.textContent='…';toggle.setAttribute('aria-label','ยกเลิกนับเข้า');return;
     }
@@ -2447,6 +2526,8 @@ globalThis.createStudio=function(navigate,silence,getTuning){
     sound.pause();remember();refresh();
   }
   function release(){
+    filterGraph?.ctx.close().catch(()=>{});
+    filterGraph=null;filterMode='original';instant.checked=false;
     upgradeWorker?.terminate();upgradeWorker=null;
     cancelMix();mixMode='original';switchAt=null;mixStatus.textContent='';bassNote.hidden=true;
     stop17();decoding=false;manualTempo=false;display17(null);++revision;pause();pendingSeek=null;
@@ -2455,6 +2536,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
   }
   function play(){
     if(!sound||$('#studio').hidden||document.hidden)return;
+    resumeFilters();
     silence();
     const el=sound;
     el.play().catch(e=>{if(sound===el&&e.name!=='AbortError')message('เล่นไม่ได้ ลองแตะเล่นอีกครั้งหรือตรวจไฟล์')});
@@ -2614,7 +2696,7 @@ globalThis.createStudio=function(navigate,silence,getTuning){
     const token=revision;
     let first,skipped=0;
     for(const file of batch){
-      if(!file.size||!/[.](mp3|wav|m4a)$/i.test(file.name)){skipped++;continue}
+      if(!file.size||(!file.type.startsWith('audio/')&&!/[.](mp3|wav|m4a|aac|flac|ogg|opus|webm|aiff?)$/i.test(file.name))){skipped++;continue}
       const track={id:uid(),file,title:file.name.replace(/[.][^.]+$/,'')||file.name};
       if(/\.m4a$/i.test(file.name)){
         message('กำลังเตรียม M4A ในเครื่อง…');

@@ -59,13 +59,50 @@ test('isolated strings B0 to G2 and silent gaps',()=>{
   });
 });
 
+test('non-finite model bins retry locally and preserve the original mix',async()=>{
+  const input=Float32Array.from({length:rate},(_,i)=>.08*Math.cos(i*.01));
+  for(const persistent of [false,true]){
+    let attempts=0;
+    const result=await separateBass([input],async x=>{
+      const mask=new Float32Array(x.length).fill(.5);
+      if(++attempts===1||persistent)mask.fill(NaN);
+      return mask;
+    },()=>{});
+    assert.equal(attempts,persistent?3:2);
+    assert.equal(result.repaired,Number(persistent));
+    const solo=new Int16Array(result.bass,44),backing=new Int16Array(result.backing,44);
+    for(let i=0;i<input.length;i++){
+      assert.ok(Math.abs((solo[i]+backing[i])/32767-input[i])<.00004);
+    }
+  }
+});
+
+test('sixteenth notes at 120 BPM retain pitch and onset across preview boundaries',()=>{
+  const {bassEvents}=vm.runInNewContext(fs.readFileSync(__dirname+'/../isolation/tab.js','utf8')+'\n({bassEvents})');
+  const seq=[28,35,33,40,38,45,31,36,41,33,38,28,35,43,36,33];
+  const wav=pcmWave(seq.length*rate/8,rate,1);
+  for(let i=0;i<wav.length;i++){
+    const j=Math.floor(i*8/rate),t=i/rate-j/8;
+    const x=2*Math.PI*440*2**((seq[j]-69)/12)*t;
+    wav[i]=9000*Math.exp(-3*t)*(Math.sin(x)+.7*Math.sin(2*x)+.3*Math.sin(3*x));
+  }
+  const preview=bassNotes(wav.buffer,1,null,rate);
+  const notes=bassNotes(wav.buffer,1,preview,wav.length);
+  assert.deepEqual(notes.keys,bassNotes(wav.buffer,1).keys);
+  const events=bassEvents(notes);
+  const hits=seq.filter((m,j)=>events.some(e=>e.midi===m&&Math.abs(e.t-j/8)<.06));
+  assert.ok(hits.length>=14);
+  assert.equal(events.length,hits.length);
+});
+
 // Set FRET_BROWSER_TEST=1 with Playwright and Chrome installed for real model inference.
-test('offline model separates moving bass, kick and melody',{skip:process.env.FRET_BROWSER_TEST!=='1'},async t=>{
+for(const compact of [true,false])
+test('offline model separates moving bass, kick and melody '+(compact?'(compact)':'(full)'),{skip:process.env.FRET_BROWSER_TEST!=='1'},async t=>{
   const browser=await require('playwright').chromium.launch({channel:'chrome'});
   try{
     const page=await browser.newPage();
     await page.goto(pathToFileURL(__dirname+'/../index.html').href);
-    const metrics=await page.evaluate(async()=>{
+    const metrics=await page.evaluate(async compact=>{
       const rate=44100,length=rate*16;
       const input=new Float32Array(length),target=new Float32Array(length);
       for(let i=0;i<length;i++){
@@ -78,7 +115,7 @@ test('offline model separates moving bass, kick and melody',{skip:process.env.FR
         input[i]=target[i]+kick+(time<8?.18*Math.sin(2*Math.PI*326*time):0);
       }
       const result=await new Promise((finish,fail)=>{
-        startSeparation({finish,fail,progress:()=>{}},[input.slice()]).catch(fail);
+        startSeparation({finish,fail,compact,progress:()=>{}},[input.slice()]).catch(fail);
       });
       const solo=new Int16Array(result.bass,44);
       const backing=new Int16Array(result.backing,44);
@@ -97,9 +134,58 @@ test('offline model separates moving bass, kick and melody',{skip:process.env.FR
         if(note&&[28,33,38,43][note.string]+note.fret===[29,36,41,45,43,33,38,40][i%8])correct++;
       }
       return {errorDb:10*Math.log10(error/energy),kickDb:10*Math.log10(leak/kick),drift,correct};
-    });
+    },compact);
     t.diagnostic(JSON.stringify(metrics));
     assert.ok(metrics.errorDb<-8&&metrics.kickDb<-15&&metrics.drift<.00004);
     assert.ok(metrics.correct>=32);
   }finally{await browser.close()}
+});
+
+test('live filters on a long file and after model failure',{skip:process.env.FRET_BROWSER_TEST!=='1'},async()=>{
+  const b=await require('playwright').chromium.launch({channel:'chrome'});
+  try{
+    const p=await b.newPage();
+    await p.addInitScript(()=>{
+      const Base=Audio;window.Audio=class extends Base{constructor(){super();window.song=this}};
+      const connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(target,...args){
+        if(target instanceof AudioDestinationNode){
+          if(window.meter?.context!==this.context){
+            window.meter=this.context.createAnalyser();meter.fftSize=8192;meter.smoothingTimeConstant=0;
+            connect.call(meter,target);
+          }
+          return connect.call(this,meter);
+        }
+        return connect.call(this,target,...args);
+      };
+    });
+    await p.goto(pathToFileURL(__dirname+'/../index.html').href);
+    await p.click('[data-go=studio]');
+    await p.waitForSelector('#files15:enabled',{state:'attached'});
+    await p.evaluate(()=>{window.loadPayload=async()=>{throw Error('offline')}});
+    for(const seconds of [903,14]){
+      await p.evaluate(seconds=>{
+       const s=pcmWave(seconds*8000,8000,1);
+       for(let i=0;i<s.length;i++)s[i]=6500*(Math.sin(2*Math.PI*i*70/8000)+Math.sin(2*Math.PI*i*900/8000));
+       const dt=new DataTransfer();dt.items.add(new File([s.buffer],seconds+'.wav',{type:'audio/wav'}));
+       const f=document.querySelector('#files15');f.files=dt.files;f.dispatchEvent(new Event('change'));
+      },seconds);
+      await p.waitForFunction(s=>song.duration===s,seconds);
+      await p.click('[data-mix=bass]');await p.waitForFunction(()=>document.querySelector('#instant19').checked);
+      await p.click('#toggle15');
+      for(const mode of ['bass','backing','original']){
+        await p.click('[data-mix='+mode+']');
+        await p.waitForFunction(()=>!song.paused);
+        await p.waitForTimeout(420);
+        const [low,high]=await p.evaluate(()=>{
+          const v=new Float32Array(meter.frequencyBinCount);meter.getFloatFrequencyData(v);
+          return [70,900].map(hz=>v[Math.round(hz*meter.fftSize/meter.context.sampleRate)]);
+        });
+        assert.ok(Number.isFinite(low)&&Number.isFinite(high));
+        if(mode==='bass')assert.ok(low-high>30);
+        if(mode==='backing')assert.ok(high-low>20);
+        if(mode==='original')assert.ok(Math.abs(low-high)<3);
+      }
+    }
+  }finally{await b.close()}
 });

@@ -5,12 +5,22 @@ async function loadPayload(name){
   script.src='isolation/'+name+'.js';
   try{
     await new Promise((resolve,reject)=>{
-      script.onload=resolve;
-      script.onerror=()=>reject(new Error('Missing isolation/'+name+'.js'));
+      const timer=setTimeout(()=>reject(new Error('Timed out loading '+name)),45000);
+      script.onload=()=>{clearTimeout(timer);resolve()};
+      script.onerror=()=>{clearTimeout(timer);reject(new Error('Missing isolation/'+name+'.js'))};
       document.head.append(script);
     });
     const {bytes,...source}=script.payload;
-    const binary=Uint8Array.fromBase64?Uint8Array.fromBase64(bytes):Uint8Array.from(atob(bytes),c=>c.charCodeAt(0));
+    let binary;
+    if(Uint8Array.fromBase64)binary=Uint8Array.fromBase64(bytes);
+    else{
+      // Older mobile browsers otherwise allocate an array of millions of strings.
+      binary=new Uint8Array(bytes.length/4*3-(bytes.endsWith('==')?2:bytes.endsWith('=')?1:0));
+      for(let i=0;i<bytes.length;i+=65536){
+        const chunk=atob(bytes.slice(i,i+65536));
+        for(let j=0;j<chunk.length;j++)binary[i*3/4+j]=chunk.charCodeAt(j);
+      }
+    }
     return {...source,binary};
   }finally{
     script.remove();
@@ -28,7 +38,7 @@ async function startSeparation(job,channels){
   try{
     job.worker=new Worker(url);
     // Separate WASM instances allow parallel inference even under file://.
-    if(navigator.hardwareConcurrency>=8&&navigator.deviceMemory>=8&&!navigator.userAgentData?.mobile){
+    if(!job.compact&&navigator.hardwareConcurrency>=8&&navigator.deviceMemory>=8&&!navigator.userAgentData?.mobile){
       for(const name of ['drums','vocals','other']){
         const {binary}=await loadPayload(name);
         if(job.cancelled)return;
@@ -57,13 +67,13 @@ async function startSeparation(job,channels){
       }else job.progress(data);
     }catch(error){job.fail(error)}
   };
-  worker.postMessage({channels,ports,wasm:runtime.binary,mjs:runtime.mjs},
+  worker.postMessage({channels,ports,compact:job.compact,wasm:runtime.binary,mjs:runtime.mjs},
     [...ports,runtime.binary.buffer,...channels.map(c=>c.buffer)]);
 }
 
 function runModelWorker(ort){
   const names=['bass','drums','vocals','other'],sessions=[];
-  let channels,ports;
+  let channels,ports,compact;
   async function infer(session,input){
     const x=new ort.Tensor('float32',input,[2,1,512,1024]);
     const {y}=await session.run({x});
@@ -73,6 +83,16 @@ function runModelWorker(ort){
     return values;
   }
   async function estimate(input){
+    if(compact){
+      // Use the bass network's magnitude and estimate the residual directly
+      // from the mixture. This keeps only one inference session in memory.
+      const mask=await infer(sessions[0],input);
+      for(let i=0;i<mask.length;i++){
+        const bass=mask[i],rest=Math.max(0,input[i]-bass);
+        mask[i]=bass*bass/(bass*bass+rest*rest+1e-10);
+      }
+      return mask;
+    }
     // Use the energy of all four sources to decide how much of each
     // original complex bin belongs in the bass stem.
     const pending=ports.map(port=>new Promise(resolve=>{
@@ -91,7 +111,6 @@ function runModelWorker(ort){
     }
     for(let i=0;i<bass.length;i++){
       bass[i]=(bass[i]+2.5e-11)/(total[i]+1e-10);
-      if(!Number.isFinite(bass[i]))throw Error('Invalid model output');
     }
     return bass;
   }
@@ -100,6 +119,7 @@ function runModelWorker(ort){
       if(data.wasm){
         channels=data.channels;
         ports=data.ports;
+        compact=data.compact;
         ort.env.wasm.numThreads=1;
         ort.env.wasm.wasmPaths={
           mjs:URL.createObjectURL(new Blob([data.mjs],{type:'text/javascript'})),
@@ -120,7 +140,7 @@ function runModelWorker(ort){
           return;
         }
       }
-      if(sessions.length<(ports.length?1:names.length)){
+      if(sessions.length<(compact||ports.length?1:names.length)){
         postMessage({load:names[sessions.length]});
         return;
       }
@@ -146,6 +166,9 @@ function bassNotes(wav,width,previous,complete){
   const keys=previous?.keys||new Uint8Array(length);
   const levels=previous?.levels||new Float32Array(length);
   const window=new Float32Array(step*6);
+  // Keep the longer window for stable lows. At transitions a sixteenth
+  // note at 120 BPM fits five frames without the next attack.
+  const short=window.subarray(0,step*5);
   // Hold a full analysis window back at partial chunk boundaries.
   const limit=complete==null||complete>=samples.length/width?length:Math.max(0,Math.floor(complete/step)-4);
   const first=Math.max(0,(previous?.ready||0)-2);
@@ -158,14 +181,16 @@ function bassNotes(wav,width,previous,complete){
       window[j]=(sum||0)/(32768*width);
       if(j>=2*step&&j<3*step)levels[i]+=window[j]**2;
     }
-    const note=detector.detect(window);
-    if(!note||note.confidence<.76||note.rms<.004||note.hz>330||levels[i]<.01)continue;
+    if(levels[i]<.01)continue;
+    let note=detector.detect(window);
+    if(!note||note.confidence<.76||note.rms<.004||note.hz>330)note=detector.detect(short);
+    if(!note||note.confidence<.76||note.rms<.004||note.hz>330)continue;
     keys[i]=Math.round(69+12*Math.log2(note.hz/440));
   }
   for(let i=first;i<limit;i++){
     if(keys[i]!==keys[i-1]&&keys[i]!==keys[i+1])keys[i]=0;
   }
-  return {keys,step,levels,ready:limit};
+  return {keys,step,levels,ready:limit,version:2};
 }
 
 async function separateBass(channels,estimate,progress){
@@ -176,6 +201,7 @@ async function separateBass(channels,estimate,progress){
   const total=Math.ceil(length/hop)+3;
   const input=new Float32Array(2*frames*bins);
   const tails=channels.map(()=>new Float32Array(n-hop));
+  let repaired=0;
   const pcm=v=>Math.round(Math.max(-1,Math.min(1,v))*32767);
   function forward(samples,start){
     im.fill(0);
@@ -196,7 +222,20 @@ async function separateBass(channels,estimate,progress){
       }
     }
     if(width===1)input.copyWithin(frames*bins,0,frames*bins);
-    const mask=await estimate(input);
+    // Some mixes produce non-finite estimates. Reduce the model input
+    // only on failed blocks, keeping playback at the original FFT level.
+    let mask=input.some(v=>v>0)?await estimate(input):input;
+    for(const gain of [.5,.125]){
+      if(mask.every(Number.isFinite))break;
+      const retry=await estimate(input.map(v=>v*gain));
+      for(let i=0;i<mask.length;i++)if(!Number.isFinite(mask[i]))mask[i]=retry[i];
+    }
+    if(!mask.every(Number.isFinite)){
+      repaired++;
+      for(let i=0;i<mask.length;i++){
+        if(!Number.isFinite(mask[i]))mask[i]=1/(1+((i%bins)*rate/n/165)**6);
+      }
+    }
     for(let c=0;c<width;c++){
       const samples=channels[c],block=new Float32Array((end-first)*hop+n-hop);
       block.set(tails[c]);
@@ -230,5 +269,5 @@ async function separateBass(channels,estimate,progress){
     first=end;
     progress(Math.round(100*end/total),solo,(end-3)*hop);
   }
-  return {bass:solo.buffer,backing:backing.buffer};
+  return {bass:solo.buffer,backing:backing.buffer,repaired};
 }

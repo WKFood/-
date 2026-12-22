@@ -41,6 +41,8 @@ button:not(:disabled):hover{filter:brightness(1.2)}
 #mix19 button[aria-pressed=true]{background:#3a3b44;color:white;box-shadow:0 1px 5px #0003}
 #deck p{grid-column:2/-1;margin:0;color:#c3c4ce;font-size:14px}
 #deck p:empty{display:none}
+#quickMix{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;color:#d1d1db;font-size:14px;cursor:pointer}
+#instant19{accent-color:var(--mint);width:19px;height:19px}
 #tab20{padding:18px 22px;background:#191a20}
 #tab20 h3{font-size:22px;letter-spacing:-.6px;margin:0}
 #strings20{max-width:64%;min-height:44px;background:#282931;padding:0 10px;border:1px solid #393a45;border-radius:10px;font-size:14px}
